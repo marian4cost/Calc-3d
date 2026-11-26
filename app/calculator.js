@@ -174,7 +174,7 @@ export default function Calculator() {
             <div><h3>Filamento</h3><p>Multiplicamos o peso em gramas pelo preço do quilo e dividimos por 1.000.</p></div>
             <div><h3>Energia</h3><p>Multiplicamos a potência média em kW pelo tempo em horas e pela tarifa da sua conta em R$/kWh. Use a potência média durante a impressão, de preferência medida na tomada.</p></div>
             <div><h3>Impressora</h3><p>Dividimos o valor da máquina pelas horas de produção vendidas no prazo de retorno. Multiplicamos esse valor por hora pelo tempo da peça.</p></div>
-            <div><h3>Preço de venda</h3><p>Somamos os custos e dividimos por 1 menos a soma da margem e das taxas em fração decimal. Arredondamos o preço para cima ao centavo.</p></div>
+            <div><h3>Preço de venda</h3><p>Somamos os custos antes de arredondar os valores exibidos. Dividimos o total por 1 menos a soma da margem e das taxas em fração decimal e arredondamos o preço para cima ao centavo.</p></div>
           </div>
           <div className="sources">
             <span>Referências</span>
