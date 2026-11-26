@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { calculateQuote, defaultPiece, defaultSettings } from "../lib/pricing.js";
+import { calculateQuote, defaultPiece, defaultSettings, marginProfiles } from "../lib/pricing.js";
 
 const simulation = {
   ...defaultPiece,
@@ -36,4 +36,49 @@ test("valida valores monetários malformados e tempo zero", () => {
   assert.equal(quote, null);
   assert.ok(errors.printerPrice);
   assert.ok(errors.minutes);
+});
+
+const tenRealPart = {
+  ...defaultPiece,
+  ...defaultSettings,
+  grams: "100",
+  filamentPrice: "100",
+  power: "0",
+  printerPrice: "0",
+};
+
+test("aplica as margens da tabela sobre o preço de venda", () => {
+  const prices = marginProfiles.map(({ margin }) => calculateQuote({ ...tenRealPart, margin }).quote.price);
+  assert.deepEqual(prices, [25, 34.97, 50]);
+});
+
+test("inclui gastos extras e reserva no custo, e taxas no preço mínimo", () => {
+  const { errors, quote } = calculateQuote({
+    ...tenRealPart,
+    paint: "R$ 2,50",
+    hardware: "1",
+    packaging: "0,50",
+    laborMinutes: "15",
+    laborRate: "40",
+    reprintReserve: "10",
+    extras: "2",
+    fees: "10",
+    margin: "40",
+  });
+  assert.deepEqual(errors, {});
+  assert.equal(quote.paint, 2.5);
+  assert.equal(quote.hardware, 1);
+  assert.equal(quote.packaging, 0.5);
+  assert.equal(quote.labor, 10);
+  assert.equal(quote.reprints, 1);
+  assert.equal(quote.cost, 27);
+  assert.equal(quote.breakEven, 30);
+  assert.equal(quote.price, 54);
+});
+
+test("sinaliza margem e taxas incompatíveis", () => {
+  const { errors, quote } = calculateQuote({ ...tenRealPart, margin: "80", fees: "20" });
+  assert.equal(quote, null);
+  assert.match(errors.margin, /abaixo de 100%/);
+  assert.equal(errors.fees, errors.margin);
 });

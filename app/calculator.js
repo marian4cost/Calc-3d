@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { calculateQuote, defaultPiece, defaultSettings, fieldRules, formatMoney, formatNumber } from "../lib/pricing.js";
+import { calculateQuote, defaultPiece, defaultSettings, fieldRules, formatMoney, formatNumber, marginProfiles } from "../lib/pricing.js";
 
 const storageKey = "calc-3d:settings";
 
@@ -12,15 +12,23 @@ const coreFields = [
   ["printerPrice", "Valor da impressora", "R$"],
   ["paybackMonths", "Prazo para recuperar o valor", "meses"],
   ["monthlyHours", "Horas de produção vendidas", "h/mês"],
-  ["margin", "Margem desejada na venda", "%"],
 ];
 
 const extraFields = [
-  ["maintenance", "Reserva total para manutenção", "%"],
+  ["paint", "Tinta e materiais de acabamento", "R$/peça"],
+  ["hardware", "Argolas e acessórios de chaveiro", "R$/peça"],
+  ["packaging", "Embalagem", "R$/peça"],
+  ["extras", "Outros custos por peça", "R$"],
   ["laborMinutes", "Tempo de trabalho manual", "min"],
   ["laborRate", "Valor da hora de trabalho", "R$/h"],
-  ["extras", "Outros custos por peça", "R$"],
+  ["maintenance", "Reserva total para manutenção", "%"],
+  ["reprintReserve", "Reserva para reimpressões", "%"],
   ["fees", "Taxas sobre a venda", "%"],
+];
+
+const costTabs = [
+  ["core", "Custos e margem"],
+  ["extra", "Gastos extras"],
 ];
 
 function Field({ name, label, unit, values, errors, onChange }) {
@@ -61,6 +69,7 @@ function CostRow({ label, value, note }) {
 export default function Calculator() {
   const [piece, setPiece] = useState(defaultPiece);
   const [settings, setSettings] = useState(defaultSettings);
+  const [activeTab, setActiveTab] = useState("core");
   const [ready, setReady] = useState(false);
 
   useEffect(() => {
@@ -92,7 +101,27 @@ export default function Calculator() {
   const { errors, quote } = calculateQuote({ ...piece, ...settings });
   const updatePiece = (name, value) => setPiece((previous) => ({ ...previous, [name]: value }));
   const updateSettings = (name, value) => setSettings((previous) => ({ ...previous, [name]: value }));
+  const profile = marginProfiles.find(({ id }) => id === settings.profile);
   const hasExtraErrors = extraFields.some(([name]) => errors[name]);
+  const hasCoreErrors = Boolean(errors.margin || coreFields.some(([name]) => errors[name]));
+
+  function selectProfile(id) {
+    const selected = marginProfiles.find((option) => option.id === id);
+    setSettings((previous) => ({
+      ...previous,
+      profile: id,
+      margin: selected?.margin ?? previous.margin,
+    }));
+  }
+
+  function navigateCostTabs(event) {
+    const keys = { ArrowLeft: activeTab === "core" ? "extra" : "core", ArrowRight: activeTab === "core" ? "extra" : "core", Home: "core", End: "extra" };
+    const nextTab = keys[event.key];
+    if (!nextTab) return;
+    event.preventDefault();
+    setActiveTab(nextTab);
+    event.currentTarget.querySelector(`#cost-tab-${nextTab}`).focus();
+  }
 
   return (
     <>
@@ -126,21 +155,55 @@ export default function Calculator() {
                 <h2 id="settings-title">Configuração de custos</h2>
                 <button type="button" className="text-button" onClick={() => setSettings(defaultSettings)}>Restaurar exemplo</button>
               </div>
-              <p className="hint">Os valores iniciais são ilustrativos. Ajuste-os para sua produção.</p>
-              <div className="field-grid">
-                {coreFields.map(([name, label, unit]) => (
-                  <Field key={name} name={name} label={label} unit={unit} values={settings} errors={errors} onChange={updateSettings} />
+              <div className="cost-tabs" role="tablist" aria-label="Configuração de custos" onKeyDown={navigateCostTabs}>
+                {costTabs.map(([id, label]) => (
+                  <button type="button" key={id} id={`cost-tab-${id}`} role="tab" aria-selected={activeTab === id} aria-controls={`cost-panel-${id}`} tabIndex={activeTab === id ? 0 : -1} onClick={() => setActiveTab(id)}>
+                    {label}{(id === "extra" ? hasExtraErrors : hasCoreErrors) && <small className="error"> · Revisar</small>}
+                  </button>
                 ))}
               </div>
-              <details className="additional">
-                <summary>Custos opcionais {hasExtraErrors && <span className="error">· Corrija os campos abaixo</span>}</summary>
-                <p className="hint">Inclua manutenção no prazo de retorno, mão de obra, embalagem e taxas, se aplicável.</p>
+              <div id="cost-panel-core" role="tabpanel" aria-labelledby="cost-tab-core" hidden={activeTab !== "core"}>
+                <p className="hint">Os valores iniciais são ilustrativos. Ajuste-os para sua produção.</p>
+                <div className="field-grid">
+                  {coreFields.map(([name, label, unit]) => (
+                    <Field key={name} name={name} label={label} unit={unit} values={settings} errors={errors} onChange={updateSettings} />
+                  ))}
+                </div>
+                <fieldset className="margin-panel">
+                  <legend>Margem de venda</legend>
+                  <div className="field-grid">
+                    <div className="field">
+                      <label htmlFor="profile">Perfil da peça</label>
+                      <div className="select-wrap">
+                        <select id="profile" value={profile?.id ?? ""} onChange={(event) => selectProfile(event.target.value)} aria-describedby="profile-guide">
+                          <option value="">Margem manual</option>
+                          {marginProfiles.map(({ id, label, margin }) => (
+                            <option key={id} value={id}>{label} ({margin}%)</option>
+                          ))}
+                        </select>
+                      </div>
+                    </div>
+                    <Field name="margin" label="Margem desejada na venda" unit="%" values={settings} errors={errors} onChange={updateSettings} />
+                  </div>
+                  <p className="hint" id="profile-guide" aria-live="polite">
+                    {profile
+                      ? `${profile.examples} Sugestão de ${profile.margin}% sobre a venda. Você pode ajustar a margem.`
+                      : "Escolha um perfil para preencher uma margem inicial ou informe sua própria margem."}
+                  </p>
+                  {profile && settings.margin !== profile.margin && (
+                    <button type="button" className="text-button" onClick={() => updateSettings("margin", profile.margin)}>Reaplicar sugestão de {profile.margin}%</button>
+                  )}
+                </fieldset>
+              </div>
+              <div id="cost-panel-extra" role="tabpanel" aria-labelledby="cost-tab-extra" hidden={activeTab !== "extra"}>
+                <p className="hint">Informe o que você gasta por peça. Inclua o tempo de preparação, modelagem e acabamento em trabalho manual. Use outros custos para frete pago por você ou despesas fixas rateadas por peça.</p>
                 <div className="field-grid">
                   {extraFields.map(([name, label, unit]) => (
                     <Field key={name} name={name} label={label} unit={unit} values={settings} errors={errors} onChange={updateSettings} />
                   ))}
                 </div>
-              </details>
+                <p className="hint">A reserva para reimpressões incide sobre filamento, energia, uso da impressora e manutenção. Informe comissões e impostos percentuais nas taxas sobre a venda.</p>
+              </div>
             </section>
           </div>
 
@@ -149,6 +212,7 @@ export default function Calculator() {
               <h2 id="result-title">Preço sugerido por peça</h2>
               <output className="price" aria-live="polite">{quote ? formatMoney(quote.price) : "—"}</output>
               <p>{quote ? `Custo estimado de ${formatMoney(quote.cost)} por peça` : "Revise os campos destacados para calcular o preço."}</p>
+              {quote && <p className="price-floor">Preço mínimo para cobrir custos e taxas <strong>{formatMoney(quote.breakEven)}</strong></p>}
             </div>
             <div className="breakdown">
               <h3>Detalhamento</h3>
@@ -158,7 +222,11 @@ export default function Calculator() {
                   <CostRow label="Energia" value={quote.energy} note={`${formatNumber(quote.consumption)} kWh estimados`} />
                   <CostRow label="Recuperação da impressora" value={quote.printer} note={`${formatMoney(quote.printerHourly)} por hora de impressão`} />
                   {quote.maintenance > 0 && <CostRow label="Reserva para manutenção" value={quote.maintenance} />}
+                  {quote.reprints > 0 && <CostRow label="Reserva para reimpressões" value={quote.reprints} />}
                   {quote.labor > 0 && <CostRow label="Mão de obra" value={quote.labor} />}
+                  {quote.paint > 0 && <CostRow label="Tinta e acabamento" value={quote.paint} />}
+                  {quote.hardware > 0 && <CostRow label="Argolas e acessórios" value={quote.hardware} />}
+                  {quote.packaging > 0 && <CostRow label="Embalagem" value={quote.packaging} />}
                   {quote.extras > 0 && <CostRow label="Outros custos" value={quote.extras} />}
                   {quote.saleFees > 0 && <CostRow label="Taxas sobre a venda" value={quote.saleFees} />}
                   <CostRow label="Lucro estimado" value={quote.profit} />
@@ -176,9 +244,11 @@ export default function Calculator() {
             <div><h3>Impressora</h3><p>Dividimos o valor da máquina pelas horas de produção vendidas no prazo de retorno. Multiplicamos esse valor por hora pelo tempo da peça.</p></div>
             <div><h3>Preço de venda</h3><p>Somamos os custos antes de arredondar os valores exibidos. Dividimos o total por 1 menos a soma da margem e das taxas em fração decimal e arredondamos o preço para cima ao centavo.</p></div>
           </div>
+          <p className="hint">As margens por perfil são referências editáveis da tabela de partida. Para negociar, compare com peças equivalentes e cubra todos os custos e taxas da venda.</p>
           <div className="sources">
             <span>Referências</span>
-            <a href="https://blog.prusa3d.com/3d-printing-price-calculator_38905/">Prusa Research</a>
+            <a href="https://blog.prusa3d.com/how-to-calculate-printing-costs_38650/">Prusa Research</a>
+            <a href="https://formlabs.com/uk/blog/how-to-calculate-3d-printer-cost/">Formlabs</a>
             <a href="https://www.gov.br/aneel/pt-br/assuntos/tarifas/entenda-a-tarifa/custo-da-energia-que-chega-aos-consumidores">ANEEL</a>
             <a href="https://sebrae.com.br/Sebrae/Portal%20Sebrae/UFs/MS/Anexos/Cartilhas%20Agora%20Sou%20MEI/Como%20elaborar%20-%20Pre%C3%A7o%20de%20vendas.pdf">Sebrae</a>
           </div>
