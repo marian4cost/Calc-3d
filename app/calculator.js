@@ -104,7 +104,7 @@ export default function Calculator() {
   const hasExtraErrors = extraFields.some(([name]) => errors[name]) ||
     packageSupplies.some(({ id }) => ["Price", "Size", "Used"].some((suffix) => errors[id + suffix])) ||
     Boolean(errors.artworkPrice || errors.artworkRun || errors.hardware || errors.packaging);
-  const hasCoreErrors = Boolean(errors.margin || coreFields.some(([name]) => errors[name]));
+  const hasCoreErrors = Boolean(errors.margin || errors.hourlyGoal || coreFields.some(([name]) => errors[name]));
 
   function selectProfile(id) {
     const selected = marginProfiles.find((option) => option.id === id);
@@ -161,6 +161,9 @@ export default function Calculator() {
                 <Field name="hours" label={isBatch ? "Horas totais do lote" : "Horas de impressão"} unit="h" values={piece} errors={errors} onChange={updatePiece} />
                 <Field name="minutes" label="Minutos" unit="min" values={piece} errors={errors} onChange={updatePiece} />
               </div>
+              <div className="field-grid">
+                <Field name="intendedPrice" label="Preço que pretendo cobrar" unit={isBatch ? "R$/lote" : "R$/peça"} values={piece} errors={errors} onChange={updatePiece} />
+              </div>
             </section>
 
             <section className="panel" aria-labelledby="settings-title">
@@ -183,7 +186,7 @@ export default function Calculator() {
                   ))}
                 </div>
                 <fieldset className="margin-panel">
-                  <legend>Margem de venda</legend>
+                  <legend>Metas de venda</legend>
                   <div className="field-grid">
                     <div className="field">
                       <label htmlFor="profile">Perfil da peça</label>
@@ -196,7 +199,8 @@ export default function Calculator() {
                         </select>
                       </div>
                     </div>
-                    <Field name="margin" label="Margem desejada na venda" unit="%" values={settings} errors={errors} onChange={updateSettings} />
+                    <Field name="margin" label="Margem mínima desejada" unit="%" values={settings} errors={errors} onChange={updateSettings} />
+                    <Field name="hourlyGoal" label="Lucro mínimo por hora de máquina" unit="R$/h" values={settings} errors={errors} onChange={updateSettings} />
                   </div>
                   <p className="hint" id="profile-guide" aria-live="polite">
                     {profile
@@ -249,12 +253,22 @@ export default function Calculator() {
 
           <section className="panel result" aria-labelledby="result-title">
             <div className="price-area">
-              <h2 id="result-title">{isBatch ? "Preço sugerido do lote" : "Preço sugerido por peça"}</h2>
+              <h2 id="result-title">{isBatch ? "Preço do lote para atingir as metas" : "Preço da peça para atingir as metas"}</h2>
               <output className="price" aria-live="polite">{quote ? formatMoney(quote.price) : "—"}</output>
               {quote && isBatch && <p>Cerca de {formatMoney(quote.unitPrice)} por unidade · {quote.quantity} unidades</p>}
               <p>{quote ? `Custo estimado de ${formatMoney(quote.cost)} ${isBatch ? "por lote" : "por peça"}` : "Revise os campos destacados para calcular o preço."}</p>
-              {quote && <p className="price-floor">Preço mínimo para cobrir custos e taxas <strong>{formatMoney(quote.breakEven)}</strong></p>}
+              {quote && <p className="price-floor">Ponto de equilíbrio <strong>{formatMoney(quote.breakEven)}</strong></p>}
             </div>
+            {quote?.intendedPrice !== null && quote?.intendedPrice !== undefined && (
+              <div className="breakdown intended-result" aria-labelledby="intended-title">
+                <h3 id="intended-title">Se cobrar {formatMoney(quote.intendedPrice)}</h3>
+                <dl>
+                  <CostRow label={quote.intendedProfit < 0 ? "Prejuízo no pedido" : "Lucro do pedido"} value={quote.intendedProfit} />
+                  <div className="cost-row"><dt>Margem sobre a venda</dt><dd>{quote.intendedMargin === null ? "—" : `${formatNumber(quote.intendedMargin)}%`}</dd></div>
+                  <CostRow label="Lucro por hora de máquina" value={quote.intendedHourly} />
+                </dl>
+              </div>
+            )}
             <div className="breakdown">
               <h3>Detalhamento</h3>
               {quote ? (
@@ -278,7 +292,7 @@ export default function Calculator() {
                   </>}
                   {quote.extras > 0 && <CostRow label="Outros custos" value={quote.extras} />}
                   {quote.saleFees > 0 && <CostRow label="Taxas sobre a venda" value={quote.saleFees} />}
-                  <CostRow label="Lucro estimado do pedido" value={quote.profit} />
+                  <CostRow label="Lucro do pedido no preço das metas" value={quote.profit} />
                 </dl>
               ) : <p className="hint">A composição do preço aparece assim que os dados estiverem válidos.</p>}
             </div>

@@ -5,6 +5,7 @@ import { calculateQuote, defaultPiece, defaultSettings, marginProfiles } from ".
 const simulation = {
   ...defaultPiece,
   ...defaultSettings,
+  hourlyGoal: "0",
   hours: "5",
   minutes: "0",
   paybackMonths: "10",
@@ -41,6 +42,7 @@ test("valida valores monetários malformados e tempo zero", () => {
 const tenRealPart = {
   ...defaultPiece,
   ...defaultSettings,
+  hourlyGoal: "0",
   grams: "100",
   filamentPrice: "100",
   power: "0",
@@ -110,4 +112,17 @@ test("distingue a compra de pacotes do consumo e substitui valores anteriores", 
   assert.equal(overflow.artwork, 2.2);
   assert.equal(overflow.supplyPurchase, 36);
   assert.ok(calculateQuote({ ...input, ringsSize: "0" }).errors.ringsSize);
+});
+
+test("calcula o resultado a R$ 89 e exige que o preço sugerido alcance as duas metas", () => {
+  const input = { ...tenRealPart, mode: "batch", quantity: "10", intendedPrice: "R$ 89", hours: "2", minutes: "0", fees: "10" };
+  const hourly = calculateQuote({ ...input, hourlyGoal: "15" }).quote;
+  assert.equal(hourly.breakEven, 11.12);
+  assert.equal(hourly.price, 44.45);
+  assert.equal(hourly.intendedProfit.toFixed(2), "70.10");
+  assert.equal(hourly.intendedHourly.toFixed(2), "35.05");
+  assert.equal(hourly.intendedMargin.toFixed(2), "78.76");
+  assert.equal(calculateQuote({ ...input, margin: "70", hourlyGoal: "15" }).quote.price, 50);
+  assert.equal(calculateQuote({ ...input, intendedPrice: "0" }).quote.intendedMargin, null);
+  assert.equal(calculateQuote({ ...input, intendedPrice: "" }).quote.intendedProfit, null);
 });

@@ -414,3 +414,5 @@ h1, h2, h3, p, dl, dd { margin: 0; }
 @media (max-width: 560px) {
   .supply-grid { grid-template-columns: minmax(0, 1fr); }
 }
+
+.intended-result { border-bottom: 1px solid var(--line); }
