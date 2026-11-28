@@ -13,31 +13,29 @@ npm run dev
 
 Abra [localhost:3000](http://localhost:3000). Para executar a versão de produção, rode `npm run build` e depois `npm start`.
 
-## Cálculo por peça
+## Orçamentos e modelos
+
+No modo **Por lote**, informe a quantidade e os totais de peso e tempo do fatiador para produzir o pedido inteiro. O preço por unidade é a média do preço do lote. Os modelos de chaveiro, identificador e lembrancinha preenchem referências editáveis de trabalho e uso de insumos. Quando a configuração de compra está vazia, o modelo pode usar os preços ilustrativos de pacotes de 10 unidades. Substitua-os pelos seus valores. Os campos do orçamento ficam salvos no navegador.
+
+## Cálculo
 
 | Componente | Fórmula |
 | --- | --- |
-| Tempo em horas | horas + minutos ÷ 60 |
-| Filamento | peso total em g × preço do kg ÷ 1.000 |
-| Consumo elétrico | potência média em W ÷ 1.000 × tempo em horas |
-| Energia | consumo em kWh × tarifa em R$/kWh |
-| Recuperação da impressora | valor da impressora ÷ (prazo em meses × horas de produção vendidas por mês) × tempo em horas |
-| Manutenção | recuperação por peça × percentual de reserva |
-| Reimpressões | soma de filamento, energia, recuperação e manutenção × percentual de reserva |
-| Mão de obra | tempo manual em minutos ÷ 60 × valor da hora |
-| Custo total | filamento + energia + recuperação + manutenção + reimpressões + mão de obra + tinta + acessórios + embalagem + outros custos |
-| Preço mínimo | custo total ÷ (1 − taxas sobre a venda), arredondado para cima ao centavo |
-| Preço de venda | custo total ÷ (1 − margem − taxas sobre a venda), arredondado para cima ao centavo |
+| Impressão prevista | filamento + energia + recuperação da impressora + manutenção |
+| Custo e horas de impressão esperados | valor previsto ÷ (1 − taxa de falha com perda integral) |
+| Trabalho manual | (minutos por pedido + teste de encaixe + quantidade × minutos por unidade) ÷ 60 × valor da hora |
+| Insumo de pacote consumido | valor do pacote com frete ÷ tamanho do pacote × unidades usadas |
+| Desembolso de compra | pacotes inteiros necessários × valor do pacote; some a arte dos adesivos, se informada |
+| Arte de adesivos consumida | valor da arte ÷ tiragem × adesivos usados |
+| Rateio mensal | despesas mensais ÷ pedidos mensais previstos em todos os canais |
+| Custo fixo do pedido | impressão esperada + mão de obra + insumos consumidos + demais gastos + tarifa fixa + frete pago pelo vendedor + rateio mensal |
+| Ponto de equilíbrio | custo fixo do pedido ÷ (1 − comissão e taxas percentuais) |
+| Preço para as metas | maior entre o preço que atinge a margem e o preço que atinge o lucro por hora, arredondado para cima ao centavo |
+| Lucro no preço pretendido | preço informado × (1 − comissão e taxas percentuais) − custo fixo do pedido |
 
-As porcentagens são convertidas em frações antes de aplicar as fórmulas. Use o peso total do fatiador, incluindo suportes e purga, e a tarifa variável da sua fatura em R$/kWh. Considere a potência média da máquina ao longo de uma impressão. A meta de retorno depende de vender as horas de produção informadas.
+As metas iniciais são 25% de margem sobre a venda e R$ 15 de lucro por hora de máquina ocupada. A taxa de venda, a tarifa fixa e o frete são editáveis para retirada, entrega e marketplace. Use as taxas efetivas do seu canal. Os valores de compra dos pacotes são exibidos para ajudar a planejar o caixa e só a parte consumida entra no custo do pedido.
 
-No exemplo inicial de 85 g e 4 h 30 min, o filamento custa R$ 10,20, a energia custa R$ 0,54 e a parcela da impressora é R$ 5,86. Com margem de 25% sobre a venda, o preço sugerido é R$ 22,14.
-
-## Perfis de margem
-
-Os perfis simples, sob encomenda e complexo preenchem sugestões de 60%, 71,4% e 80% sobre o preço de venda, respectivamente. São referências editáveis da tabela fornecida para o projeto. A correspondência com 2,5×, aproximadamente 3,5× e 5× o custo vale na ausência de taxas sobre a venda.
-
-Informe os valores por peça na aba **Gastos extras**. A mão de obra pode incluir preparação, modelagem e acabamento. Rateie despesas compartilhadas entre as peças. Inclua percentuais de comissões e impostos nas taxas sobre a venda e valores fixos nos outros custos.
+O filamento é calculado com o peso total incluindo suportes e purga. A energia usa a potência média e a tarifa em R$/kWh. A recuperação da impressora divide o valor da máquina pelo prazo de retorno em meses multiplicado pelas horas vendidas por mês. A manutenção é um percentual desse rateio.
 
 ## Referências
 

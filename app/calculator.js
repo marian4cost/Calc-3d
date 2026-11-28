@@ -1,9 +1,20 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { calculateQuote, channelCosts, defaultPiece, defaultSettings, fieldRules, formatMoney, formatNumber, marginProfiles, migrateFailureRate, packageSupplies, readChannelCosts, salesChannels } from "../lib/pricing.js";
+import {
+  applyProductTemplate, calculateQuote, channelCosts, defaultPiece, defaultSettings, fieldRules, formatMoney,
+  formatNumber, migrateFailureRate, packageSupplies, productTemplates, readChannelCosts, resolveSupplyCounts, salesChannels,
+} from "../lib/pricing.js";
 
 const storageKey = "calc-3d:settings";
+
+function savedStrings(defaults, saved) {
+  return Object.fromEntries(
+    Object.keys(defaults)
+      .filter((key) => typeof saved[key] === "string" && saved[key].length <= 24)
+      .map((key) => [key, saved[key]]),
+  );
+}
 
 const coreFields = [
   ["filamentPrice", "Preço do filamento", "R$/kg"],
@@ -16,8 +27,10 @@ const coreFields = [
 
 const extraFields = [
   ["paint", "Tinta e materiais de acabamento", "R$/peça"],
+  ["marker", "Canetinha incluída no kit", "R$/peça"],
   ["extras", "Outros custos por peça", "R$"],
   ["orderLaborMinutes", "Trabalho uma vez por pedido", "min"],
+  ["fitTestMinutes", "Teste de encaixe por pedido", "min"],
   ["laborMinutes", "Trabalho por unidade", "min/un."],
   ["laborRate", "Valor da hora de trabalho", "R$/h"],
   ["maintenance", "Reserva total para manutenção", "%"],
@@ -69,19 +82,18 @@ export default function Calculator() {
   const [piece, setPiece] = useState(defaultPiece);
   const [settings, setSettings] = useState(defaultSettings);
   const [activeTab, setActiveTab] = useState("core");
+  const [templateId, setTemplateId] = useState("");
+  const [appliedTemplate, setAppliedTemplate] = useState("");
   const [ready, setReady] = useState(false);
 
   useEffect(() => {
     try {
       const saved = JSON.parse(window.localStorage.getItem(storageKey));
       if (saved && typeof saved === "object") {
-        const valid = Object.fromEntries(
-          Object.keys(defaultSettings)
-            .filter((key) => typeof saved[key] === "string" && saved[key].length <= 24)
-            .map((key) => [key, saved[key]]),
-        );
         const previousFees = typeof saved.fees === "string" && saved.fees.length <= 24 ? saved.fees : "0";
-        setSettings({ ...defaultSettings, failureRate: migrateFailureRate(saved.reprintReserve), "pickup-fees": previousFees, ...valid });
+        setSettings({ ...defaultSettings, failureRate: migrateFailureRate(saved.reprintReserve), "pickup-fees": previousFees, ...savedStrings(defaultSettings, saved) });
+        const pieceData = saved.piece && typeof saved.piece === "object" ? savedStrings(defaultPiece, saved.piece) : {};
+        setPiece({ ...defaultPiece, ...pieceData, mode: pieceData.mode === "batch" ? "batch" : "single" });
       }
     } catch {
       // The calculator can still run when local storage is unavailable.
@@ -92,15 +104,16 @@ export default function Calculator() {
   useEffect(() => {
     if (!ready) return;
     try {
-      window.localStorage.setItem(storageKey, JSON.stringify(settings));
+      window.localStorage.setItem(storageKey, JSON.stringify({ ...settings, piece }));
     } catch {
       // Changes remain available for the current page session.
     }
-  }, [ready, settings]);
+  }, [ready, settings, piece]);
 
   const channel = salesChannels.find(({ id }) => id === settings.channel) ?? salesChannels[0];
   const channelValues = readChannelCosts(settings, channel.id);
-  const inputs = { ...piece, ...settings };
+  const supplyValues = { ...settings, ...resolveSupplyCounts(settings, piece) };
+  const inputs = { ...piece, ...supplyValues };
   const { errors, quote } = calculateQuote({ ...inputs, ...channelValues });
   const comparison = salesChannels.map(({ id, label }) => ({
     id,
@@ -111,7 +124,7 @@ export default function Calculator() {
   const machineMinutes = quote ? Math.round(quote.machineHours * 60) : 0;
   const updatePiece = (name, value) => setPiece((previous) => ({ ...previous, [name]: value }));
   const updateSettings = (name, value) => setSettings((previous) => ({ ...previous, [name]: value }));
-  const profile = marginProfiles.find(({ id }) => id === settings.profile);
+  const template = productTemplates.find(({ id }) => id === templateId);
   const hasExtraErrors = extraFields.some(([name]) => errors[name]) ||
     packageSupplies.some(({ id }) => ["Price", "Size", "Used"].some((suffix) => errors[id + suffix])) ||
     Boolean(errors.artworkPrice || errors.artworkRun || errors.hardware || errors.packaging);
@@ -120,13 +133,10 @@ export default function Calculator() {
   const tabErrors = { core: hasCoreErrors, extra: hasExtraErrors, sale: hasSaleErrors };
   const updateChannelCost = (name, value) => updateSettings(`${channel.id}-${name}`, value);
 
-  function selectProfile(id) {
-    const selected = marginProfiles.find((option) => option.id === id);
-    setSettings((previous) => ({
-      ...previous,
-      profile: id,
-      margin: selected?.margin ?? previous.margin,
-    }));
+  function loadTemplate() {
+    if (!template) return;
+    setSettings((previous) => applyProductTemplate(previous, template));
+    setAppliedTemplate(template.label);
   }
 
   function navigateCostTabs(event) {
@@ -180,12 +190,34 @@ export default function Calculator() {
               <div className="field-grid">
                 <Field name="intendedPrice" label="Preço que pretendo cobrar" unit={isBatch ? "R$/lote" : "R$/peça"} values={piece} errors={errors} onChange={updatePiece} />
               </div>
+              <fieldset className="margin-panel template-panel">
+                <legend>Modelo de orçamento</legend>
+                <div className="template-controls">
+                  <div className="select-wrap">
+                    <select aria-label="Modelo de produto" value={templateId} onChange={(event) => {
+                      setTemplateId(event.target.value);
+                      setAppliedTemplate("");
+                    }}>
+                      <option value="">Escolha um produto</option>
+                      {productTemplates.map(({ id, label }) => <option key={id} value={id}>{label}</option>)}
+                    </select>
+                  </div>
+                  <button type="button" className="text-button" disabled={!template} onClick={loadTemplate}>Aplicar modelo</button>
+                </div>
+                {template && <p className="hint">{template.description} Revise os tempos e valores de exemplo em Gastos extras.</p>}
+                <p role="status" className="hint">{appliedTemplate && `Modelo aplicado: ${appliedTemplate}.`}</p>
+              </fieldset>
             </section>
 
             <section className="panel" aria-labelledby="settings-title">
               <div className="panel-heading">
                 <h2 id="settings-title">Configuração de custos</h2>
-                <button type="button" className="text-button" onClick={() => setSettings(defaultSettings)}>Restaurar exemplo</button>
+                <button type="button" className="text-button" onClick={() => {
+                  setSettings(defaultSettings);
+                  setPiece(defaultPiece);
+                  setTemplateId("");
+                  setAppliedTemplate("");
+                }}>Restaurar exemplo</button>
               </div>
               <div className="cost-tabs" role="tablist" aria-label="Configuração de custos" onKeyDown={navigateCostTabs}>
                 {costTabs.map(([id, label]) => (
@@ -204,28 +236,10 @@ export default function Calculator() {
                 <fieldset className="margin-panel">
                   <legend>Metas de venda</legend>
                   <div className="field-grid">
-                    <div className="field">
-                      <label htmlFor="profile">Perfil da peça</label>
-                      <div className="select-wrap">
-                        <select id="profile" value={profile?.id ?? ""} onChange={(event) => selectProfile(event.target.value)} aria-describedby="profile-guide">
-                          <option value="">Margem manual</option>
-                          {marginProfiles.map(({ id, label, margin }) => (
-                            <option key={id} value={id}>{label} ({margin}%)</option>
-                          ))}
-                        </select>
-                      </div>
-                    </div>
                     <Field name="margin" label="Margem mínima desejada" unit="%" values={settings} errors={errors} onChange={updateSettings} />
                     <Field name="hourlyGoal" label="Lucro mínimo por hora de máquina" unit="R$/h" values={settings} errors={errors} onChange={updateSettings} />
                   </div>
-                  <p className="hint" id="profile-guide" aria-live="polite">
-                    {profile
-                      ? `${profile.examples} Sugestão de ${profile.margin}% sobre a venda. Você pode ajustar a margem.`
-                      : "Escolha um perfil para preencher uma margem inicial ou informe sua própria margem."}
-                  </p>
-                  {profile && settings.margin !== profile.margin && (
-                    <button type="button" className="text-button" onClick={() => updateSettings("margin", profile.margin)}>Reaplicar sugestão de {profile.margin}%</button>
-                  )}
+                  <p className="hint">O preço de referência atende às duas metas ao mesmo tempo.</p>
                 </fieldset>
               </div>
               <div id="cost-panel-extra" role="tabpanel" aria-labelledby="cost-tab-extra" hidden={activeTab !== "extra"}>
@@ -245,7 +259,7 @@ export default function Calculator() {
                     <div className="supply-grid">
                       <Field name={`${id}Price`} label="Valor do pacote com frete" unit="R$" values={settings} errors={errors} onChange={updateSettings} />
                       <Field name={`${id}Size`} label="Unidades no pacote" unit="un." values={settings} errors={errors} onChange={updateSettings} />
-                      <Field name={`${id}Used`} label="Unidades usadas no pedido" unit="un." values={settings} errors={errors} onChange={updateSettings} />
+                      <Field name={`${id}Used`} label="Unidades usadas no pedido" unit="un." values={supplyValues} errors={errors} onChange={updateSettings} />
                     </div>
                     {id === "stickers" && <div className="field-grid">
                       <Field name="artworkPrice" label="Criação da arte dos adesivos" unit="R$" values={settings} errors={errors} onChange={updateSettings} />
@@ -300,7 +314,7 @@ export default function Calculator() {
               {quote && <p>Máquina ocupada por cerca de {formatNumber(Math.floor(machineMinutes / 60))} h {machineMinutes % 60} min</p>}
               {quote && <p className="price-floor">Ponto de equilíbrio <strong>{formatMoney(quote.breakEven)}</strong></p>}
             </div>
-            {quote?.intendedPrice !== null && quote?.intendedPrice !== undefined && (
+            {quote && quote.intendedPrice !== null && (
               <div className="breakdown intended-result" aria-labelledby="intended-title">
                 <h3 id="intended-title">Se cobrar {formatMoney(quote.intendedPrice)}</h3>
                 <dl>
@@ -321,6 +335,7 @@ export default function Calculator() {
                   {quote.reprints > 0 && <CostRow label="Custo esperado das falhas" value={quote.reprints} />}
                   {quote.laborMinutes > 0 && <CostRow label="Mão de obra" value={quote.labor} note={`${formatNumber(quote.laborMinutes)} min no pedido`} />}
                   {quote.paint > 0 && <CostRow label="Tinta e acabamento" value={quote.paint} />}
+                  {quote.marker > 0 && <CostRow label="Canetinhas" value={quote.marker} />}
                   {quote.hardware > 0 && <CostRow label="Argolas e acessórios" value={quote.hardware} />}
                   {quote.packaging > 0 && <CostRow label="Embalagem" value={quote.packaging} />}
                   {quote.supplies.filter(({ used }) => used > 0).map(({ id, label, consumed, purchase, packages }) => (
@@ -367,7 +382,7 @@ export default function Calculator() {
             <div><h3>Impressora</h3><p>Dividimos o valor da máquina pelas horas de produção vendidas no prazo de retorno. Multiplicamos esse valor por hora pelo tempo da peça.</p></div>
             <div><h3>Preço de venda</h3><p>Somamos os custos antes de arredondar os valores exibidos. Dividimos o total por 1 menos a soma da margem e das taxas em fração decimal e arredondamos o preço para cima ao centavo.</p></div>
           </div>
-          <p className="hint">As margens por perfil são referências editáveis da tabela de partida. Para negociar, compare com peças equivalentes e cubra todos os custos e taxas da venda.</p>
+          <p className="hint">Com perda integral, custo de impressão e tempo esperado são divididos pela proporção de tentativas bem-sucedidas. Com 10% de falha, 2 horas previstas viram cerca de 2 h 13 min de máquina ocupada.</p>
           <div className="sources">
             <span>Referências</span>
             <a href="https://blog.prusa3d.com/how-to-calculate-printing-costs_38650/">Prusa Research</a>

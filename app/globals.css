@@ -236,7 +236,7 @@ h1, h2, h3, p, dl, dd { margin: 0; }
 }
 
 .margin-panel legend { padding: 0; font-weight: 700; }
-.margin-panel .field-grid { margin-top: 10px; grid-template-columns: minmax(0, 1.65fr) minmax(0, 1fr); }
+.margin-panel .field-grid { margin-top: 10px; }
 
 .select-wrap { position: relative; }
 
@@ -267,7 +267,18 @@ h1, h2, h3, p, dl, dd { margin: 0; }
   cursor: pointer;
 }
 
-.margin-panel .text-button, #cost-panel-extra .field-grid + .hint { margin-top: 12px; }
+#cost-panel-extra .field-grid + .hint { margin-top: 12px; }
+
+.template-controls {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 10px;
+  margin-top: 10px;
+}
+
+.template-controls .text-button:disabled { color: var(--muted); cursor: default; }
+.template-panel [role="status"]:empty { margin: 0; }
 
 .result { padding: 0; overflow: hidden; }
 

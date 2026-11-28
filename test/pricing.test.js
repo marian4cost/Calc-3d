@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { calculateQuote, defaultPiece, defaultSettings, marginProfiles, migrateFailureRate, readChannelCosts } from "../lib/pricing.js";
+import { applyProductTemplate, calculateQuote, defaultPiece, defaultSettings, migrateFailureRate, productTemplates, readChannelCosts, resolveSupplyCounts } from "../lib/pricing.js";
 
 const simulation = {
   ...defaultPiece,
@@ -48,11 +48,6 @@ const tenRealPart = {
   power: "0",
   printerPrice: "0",
 };
-
-test("aplica as margens da tabela sobre o preço de venda", () => {
-  const prices = marginProfiles.map(({ margin }) => calculateQuote({ ...tenRealPart, margin }).quote.price);
-  assert.deepEqual(prices, [25, 34.97, 50]);
-});
 
 test("inclui gastos extras e reserva no custo, e taxas no preço mínimo", () => {
   const { errors, quote } = calculateQuote({
@@ -159,4 +154,21 @@ test("separa comissão, tarifa fixa, frete e rateio mensal em cada canal", () =>
   assert.equal(marketplace.breakEven, 16.67);
   assert.equal(marketplace.intendedProfit.toFixed(2), "65.10");
   assert.ok(calculateQuote({ ...input, monthlyOrders: "0" }).errors.monthlyOrders);
+});
+
+test("aplica modelos editáveis e acompanha a quantidade dos insumos por unidade", () => {
+  const piece = { ...defaultPiece, mode: "batch", quantity: "10" };
+  const [keychain, identifier, favor] = productTemplates;
+  const keychainSettings = applyProductTemplate(defaultSettings, keychain);
+  assert.deepEqual(resolveSupplyCounts(keychainSettings, piece), { ringsUsed: "10", bagsUsed: "1", stickersUsed: "1" });
+  assert.equal(calculateQuote({ ...piece, ...keychainSettings, ...resolveSupplyCounts(keychainSettings, piece) }).quote.supplyCost, 5.85);
+  assert.equal(resolveSupplyCounts(keychainSettings, { ...piece, quantity: "15" }).ringsUsed, "15");
+  assert.equal(resolveSupplyCounts({ ...keychainSettings, ringsUsed: "7" }, piece).ringsUsed, "7");
+  assert.equal(applyProductTemplate({ ...keychainSettings, ringsPrice: "22", ringsSize: "50" }, keychain).ringsPrice, "22");
+  const identifierSettings = applyProductTemplate(keychainSettings, identifier);
+  assert.equal(identifierSettings.fitTestMinutes, "10");
+  assert.equal(resolveSupplyCounts(identifierSettings, piece).ringsUsed, "0");
+  const favorSettings = applyProductTemplate({ ...identifierSettings, marker: "0,50" }, favor);
+  assert.equal(resolveSupplyCounts(favorSettings, piece).bagsUsed, "10");
+  assert.equal(calculateQuote({ ...piece, ...favorSettings, ...resolveSupplyCounts(favorSettings, piece) }).quote.marker, 5);
 });
