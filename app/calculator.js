@@ -17,7 +17,8 @@ const coreFields = [
 const extraFields = [
   ["paint", "Tinta e materiais de acabamento", "R$/peça"],
   ["extras", "Outros custos por peça", "R$"],
-  ["laborMinutes", "Tempo de trabalho manual", "min"],
+  ["orderLaborMinutes", "Trabalho uma vez por pedido", "min"],
+  ["laborMinutes", "Trabalho por unidade", "min/un."],
   ["laborRate", "Valor da hora de trabalho", "R$/h"],
   ["maintenance", "Reserva total para manutenção", "%"],
   ["reprintReserve", "Reserva para reimpressões", "%"],
@@ -213,7 +214,7 @@ export default function Calculator() {
                 </fieldset>
               </div>
               <div id="cost-panel-extra" role="tabpanel" aria-labelledby="cost-tab-extra" hidden={activeTab !== "extra"}>
-                <p className="hint">Informe o que você gasta por peça. Inclua o tempo de preparação, modelagem e acabamento em trabalho manual. Use outros custos para frete pago por você ou despesas fixas rateadas por peça.</p>
+                <p className="hint">Em trabalho por pedido, conte conversa, arte e aprovação. Em trabalho por unidade, conte troca de nomes, montagem e embalagem. Informe os demais custos pelos valores indicados em cada campo.</p>
                 <div className="field-grid">
                   {extraFields.map(([name, label, unit]) => (
                     <Field key={name} name={name} label={label} unit={unit} values={settings} errors={errors} onChange={updateSettings} />
@@ -278,7 +279,7 @@ export default function Calculator() {
                   <CostRow label="Recuperação da impressora" value={quote.printer} note={`${formatMoney(quote.printerHourly)} por hora de impressão`} />
                   {quote.maintenance > 0 && <CostRow label="Reserva para manutenção" value={quote.maintenance} />}
                   {quote.reprints > 0 && <CostRow label="Reserva para reimpressões" value={quote.reprints} />}
-                  {quote.labor > 0 && <CostRow label="Mão de obra" value={quote.labor} />}
+                  {quote.laborMinutes > 0 && <CostRow label="Mão de obra" value={quote.labor} note={`${formatNumber(quote.laborMinutes)} min no pedido`} />}
                   {quote.paint > 0 && <CostRow label="Tinta e acabamento" value={quote.paint} />}
                   {quote.hardware > 0 && <CostRow label="Argolas e acessórios" value={quote.hardware} />}
                   {quote.packaging > 0 && <CostRow label="Embalagem" value={quote.packaging} />}

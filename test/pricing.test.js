@@ -126,3 +126,12 @@ test("calcula o resultado a R$ 89 e exige que o preço sugerido alcance as duas 
   assert.equal(calculateQuote({ ...input, intendedPrice: "0" }).quote.intendedMargin, null);
   assert.equal(calculateQuote({ ...input, intendedPrice: "" }).quote.intendedProfit, null);
 });
+
+test("cobra o trabalho do pedido uma vez e multiplica só o tempo por unidade", () => {
+  const input = { ...tenRealPart, mode: "batch", quantity: "15", orderLaborMinutes: "20", laborRate: "60" };
+  assert.equal(calculateQuote({ ...input, laborMinutes: "0" }).quote.labor, 20);
+  const named = calculateQuote({ ...input, laborMinutes: "2" }).quote;
+  assert.equal(named.labor, 50);
+  assert.equal(named.laborMinutes, 50);
+  assert.equal(calculateQuote({ ...input, mode: "single", laborMinutes: "2" }).quote.labor, 22);
+});
