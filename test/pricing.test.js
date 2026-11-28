@@ -82,3 +82,12 @@ test("sinaliza margem e taxas incompatíveis", () => {
   assert.match(errors.margin, /abaixo de 100%/);
   assert.equal(errors.fees, errors.margin);
 });
+
+test("rateia o preço do lote e usa peso e tempo totais", () => {
+  const { quote } = calculateQuote({ ...tenRealPart, mode: "batch", quantity: "10", extras: "1", margin: "0" });
+  assert.equal(quote.filament, 10);
+  assert.equal(quote.cost, 20);
+  assert.equal(quote.price, 20);
+  assert.equal(quote.unitPrice, 2);
+  assert.ok(calculateQuote({ ...tenRealPart, mode: "batch", quantity: "0" }).errors.quantity);
+});

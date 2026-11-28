@@ -99,6 +99,7 @@ export default function Calculator() {
   }, [ready, settings]);
 
   const { errors, quote } = calculateQuote({ ...piece, ...settings });
+  const isBatch = piece.mode === "batch";
   const updatePiece = (name, value) => setPiece((previous) => ({ ...previous, [name]: value }));
   const updateSettings = (name, value) => setSettings((previous) => ({ ...previous, [name]: value }));
   const profile = marginProfiles.find(({ id }) => id === settings.profile);
@@ -141,11 +142,23 @@ export default function Calculator() {
         <div className="workspace">
           <div className="inputs">
             <section className="panel" aria-labelledby="piece-title">
-              <h2 id="piece-title">Dados da peça</h2>
-              <p className="hint">Use o peso total do fatiador, incluindo suportes e purga.</p>
+              <h2 id="piece-title">Dados do pedido</h2>
+              <div className="field-grid">
+                <div className="field">
+                  <label htmlFor="quote-mode">Modo do orçamento</label>
+                  <div className="select-wrap">
+                    <select id="quote-mode" value={piece.mode} onChange={(event) => updatePiece("mode", event.target.value)}>
+                      <option value="single">Por peça</option>
+                      <option value="batch">Por lote</option>
+                    </select>
+                  </div>
+                </div>
+                {isBatch && <Field name="quantity" label="Quantidade do lote" unit="un." values={piece} errors={errors} onChange={updatePiece} />}
+              </div>
+              <p className="hint">{isBatch ? "Informe o peso e o tempo totais do lote conforme o fatiador." : "Use o peso do fatiador, incluindo suportes e purga."}</p>
               <div className="piece-grid">
-                <Field name="grams" label="Peso do filamento" unit="g" values={piece} errors={errors} onChange={updatePiece} />
-                <Field name="hours" label="Horas de impressão" unit="h" values={piece} errors={errors} onChange={updatePiece} />
+                <Field name="grams" label={isBatch ? "Peso total do lote" : "Peso do filamento"} unit="g" values={piece} errors={errors} onChange={updatePiece} />
+                <Field name="hours" label={isBatch ? "Horas totais do lote" : "Horas de impressão"} unit="h" values={piece} errors={errors} onChange={updatePiece} />
                 <Field name="minutes" label="Minutos" unit="min" values={piece} errors={errors} onChange={updatePiece} />
               </div>
             </section>
@@ -209,9 +222,10 @@ export default function Calculator() {
 
           <section className="panel result" aria-labelledby="result-title">
             <div className="price-area">
-              <h2 id="result-title">Preço sugerido por peça</h2>
+              <h2 id="result-title">{isBatch ? "Preço sugerido do lote" : "Preço sugerido por peça"}</h2>
               <output className="price" aria-live="polite">{quote ? formatMoney(quote.price) : "—"}</output>
-              <p>{quote ? `Custo estimado de ${formatMoney(quote.cost)} por peça` : "Revise os campos destacados para calcular o preço."}</p>
+              {quote && isBatch && <p>Cerca de {formatMoney(quote.unitPrice)} por unidade · {quote.quantity} unidades</p>}
+              <p>{quote ? `Custo estimado de ${formatMoney(quote.cost)} ${isBatch ? "por lote" : "por peça"}` : "Revise os campos destacados para calcular o preço."}</p>
               {quote && <p className="price-floor">Preço mínimo para cobrir custos e taxas <strong>{formatMoney(quote.breakEven)}</strong></p>}
             </div>
             <div className="breakdown">
@@ -229,7 +243,7 @@ export default function Calculator() {
                   {quote.packaging > 0 && <CostRow label="Embalagem" value={quote.packaging} />}
                   {quote.extras > 0 && <CostRow label="Outros custos" value={quote.extras} />}
                   {quote.saleFees > 0 && <CostRow label="Taxas sobre a venda" value={quote.saleFees} />}
-                  <CostRow label="Lucro estimado" value={quote.profit} />
+                  <CostRow label="Lucro estimado do pedido" value={quote.profit} />
                 </dl>
               ) : <p className="hint">A composição do preço aparece assim que os dados estiverem válidos.</p>}
             </div>
