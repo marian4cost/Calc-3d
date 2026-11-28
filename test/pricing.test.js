@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { calculateQuote, defaultPiece, defaultSettings, marginProfiles } from "../lib/pricing.js";
+import { calculateQuote, defaultPiece, defaultSettings, marginProfiles, migrateFailureRate } from "../lib/pricing.js";
 
 const simulation = {
   ...defaultPiece,
@@ -62,7 +62,7 @@ test("inclui gastos extras e reserva no custo, e taxas no preço mínimo", () =>
     packaging: "0,50",
     laborMinutes: "15",
     laborRate: "40",
-    reprintReserve: "10",
+    failureRate: migrateFailureRate("10"),
     extras: "2",
     fees: "10",
     margin: "40",
@@ -72,8 +72,8 @@ test("inclui gastos extras e reserva no custo, e taxas no preço mínimo", () =>
   assert.equal(quote.hardware, 1);
   assert.equal(quote.packaging, 0.5);
   assert.equal(quote.labor, 10);
-  assert.equal(quote.reprints, 1);
-  assert.equal(quote.cost, 27);
+  assert.equal(quote.reprints.toFixed(2), "1.00");
+  assert.equal(quote.cost.toFixed(2), "27.00");
   assert.equal(quote.breakEven, 30);
   assert.equal(quote.price, 54);
 });
@@ -134,4 +134,14 @@ test("cobra o trabalho do pedido uma vez e multiplica só o tempo por unidade", 
   assert.equal(named.labor, 50);
   assert.equal(named.laborMinutes, 50);
   assert.equal(calculateQuote({ ...input, mode: "single", laborMinutes: "2" }).quote.labor, 22);
+});
+
+test("inclui falha integral no custo esperado, horas ocupadas e lucro por hora", () => {
+  const input = { ...tenRealPart, hours: "2", minutes: "0", failureRate: "10", intendedPrice: "89", hourlyGoal: "15" };
+  const { quote } = calculateQuote(input);
+  assert.equal(Math.round(quote.machineHours * 60), 133);
+  assert.equal(quote.cost.toFixed(2), "11.11");
+  assert.equal(quote.intendedHourly.toFixed(2), "35.05");
+  assert.equal(quote.price, 44.45);
+  assert.ok(calculateQuote({ ...input, failureRate: "100" }).errors.failureRate);
 });

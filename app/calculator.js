@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { calculateQuote, defaultPiece, defaultSettings, fieldRules, formatMoney, formatNumber, marginProfiles, packageSupplies } from "../lib/pricing.js";
+import { calculateQuote, defaultPiece, defaultSettings, fieldRules, formatMoney, formatNumber, marginProfiles, migrateFailureRate, packageSupplies } from "../lib/pricing.js";
 
 const storageKey = "calc-3d:settings";
 
@@ -21,7 +21,7 @@ const extraFields = [
   ["laborMinutes", "Trabalho por unidade", "min/un."],
   ["laborRate", "Valor da hora de trabalho", "R$/h"],
   ["maintenance", "Reserva total para manutenção", "%"],
-  ["reprintReserve", "Reserva para reimpressões", "%"],
+  ["failureRate", "Taxa de falha observada", "%"],
   ["fees", "Taxas sobre a venda", "%"],
 ];
 
@@ -80,7 +80,7 @@ export default function Calculator() {
             .filter((key) => typeof saved[key] === "string" && saved[key].length <= 24)
             .map((key) => [key, saved[key]]),
         );
-        setSettings({ ...defaultSettings, ...valid });
+        setSettings({ ...defaultSettings, failureRate: migrateFailureRate(saved.reprintReserve), ...valid });
       }
     } catch {
       // The calculator can still run when local storage is unavailable.
@@ -99,6 +99,7 @@ export default function Calculator() {
 
   const { errors, quote } = calculateQuote({ ...piece, ...settings });
   const isBatch = piece.mode === "batch";
+  const machineMinutes = quote ? Math.round(quote.machineHours * 60) : 0;
   const updatePiece = (name, value) => setPiece((previous) => ({ ...previous, [name]: value }));
   const updateSettings = (name, value) => setSettings((previous) => ({ ...previous, [name]: value }));
   const profile = marginProfiles.find(({ id }) => id === settings.profile);
@@ -220,7 +221,7 @@ export default function Calculator() {
                     <Field key={name} name={name} label={label} unit={unit} values={settings} errors={errors} onChange={updateSettings} />
                   ))}
                 </div>
-                <p className="hint">A reserva para reimpressões incide sobre filamento, energia, uso da impressora e manutenção. Informe comissões e impostos percentuais nas taxas sobre a venda.</p>
+                <p className="hint">A taxa de falha considera a perda integral de cada tentativa. Considere o percentual observado de tentativas que precisam ser refeitas.</p>
                 <h3 className="section-heading">Insumos comprados em pacote</h3>
                 <p className="hint">Some o frete de compra ao valor do pacote. Só o que foi usado entra no custo do pedido.</p>
                 {packageSupplies.map(({ id, label, hint }) => (
@@ -258,6 +259,7 @@ export default function Calculator() {
               <output className="price" aria-live="polite">{quote ? formatMoney(quote.price) : "—"}</output>
               {quote && isBatch && <p>Cerca de {formatMoney(quote.unitPrice)} por unidade · {quote.quantity} unidades</p>}
               <p>{quote ? `Custo estimado de ${formatMoney(quote.cost)} ${isBatch ? "por lote" : "por peça"}` : "Revise os campos destacados para calcular o preço."}</p>
+              {quote && <p>Máquina ocupada por cerca de {formatNumber(Math.floor(machineMinutes / 60))} h {machineMinutes % 60} min</p>}
               {quote && <p className="price-floor">Ponto de equilíbrio <strong>{formatMoney(quote.breakEven)}</strong></p>}
             </div>
             {quote?.intendedPrice !== null && quote?.intendedPrice !== undefined && (
@@ -278,7 +280,7 @@ export default function Calculator() {
                   <CostRow label="Energia" value={quote.energy} note={`${formatNumber(quote.consumption)} kWh estimados`} />
                   <CostRow label="Recuperação da impressora" value={quote.printer} note={`${formatMoney(quote.printerHourly)} por hora de impressão`} />
                   {quote.maintenance > 0 && <CostRow label="Reserva para manutenção" value={quote.maintenance} />}
-                  {quote.reprints > 0 && <CostRow label="Reserva para reimpressões" value={quote.reprints} />}
+                  {quote.reprints > 0 && <CostRow label="Custo esperado das falhas" value={quote.reprints} />}
                   {quote.laborMinutes > 0 && <CostRow label="Mão de obra" value={quote.labor} note={`${formatNumber(quote.laborMinutes)} min no pedido`} />}
                   {quote.paint > 0 && <CostRow label="Tinta e acabamento" value={quote.paint} />}
                   {quote.hardware > 0 && <CostRow label="Argolas e acessórios" value={quote.hardware} />}
