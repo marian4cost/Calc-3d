@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { calculateQuote, defaultPiece, defaultSettings, fieldRules, formatMoney, formatNumber, marginProfiles } from "../lib/pricing.js";
+import { calculateQuote, defaultPiece, defaultSettings, fieldRules, formatMoney, formatNumber, marginProfiles, packageSupplies } from "../lib/pricing.js";
 
 const storageKey = "calc-3d:settings";
 
@@ -16,8 +16,6 @@ const coreFields = [
 
 const extraFields = [
   ["paint", "Tinta e materiais de acabamento", "R$/peça"],
-  ["hardware", "Argolas e acessórios de chaveiro", "R$/peça"],
-  ["packaging", "Embalagem", "R$/peça"],
   ["extras", "Outros custos por peça", "R$"],
   ["laborMinutes", "Tempo de trabalho manual", "min"],
   ["laborRate", "Valor da hora de trabalho", "R$/h"],
@@ -103,7 +101,9 @@ export default function Calculator() {
   const updatePiece = (name, value) => setPiece((previous) => ({ ...previous, [name]: value }));
   const updateSettings = (name, value) => setSettings((previous) => ({ ...previous, [name]: value }));
   const profile = marginProfiles.find(({ id }) => id === settings.profile);
-  const hasExtraErrors = extraFields.some(([name]) => errors[name]);
+  const hasExtraErrors = extraFields.some(([name]) => errors[name]) ||
+    packageSupplies.some(({ id }) => ["Price", "Size", "Used"].some((suffix) => errors[id + suffix])) ||
+    Boolean(errors.artworkPrice || errors.artworkRun || errors.hardware || errors.packaging);
   const hasCoreErrors = Boolean(errors.margin || coreFields.some(([name]) => errors[name]));
 
   function selectProfile(id) {
@@ -216,6 +216,33 @@ export default function Calculator() {
                   ))}
                 </div>
                 <p className="hint">A reserva para reimpressões incide sobre filamento, energia, uso da impressora e manutenção. Informe comissões e impostos percentuais nas taxas sobre a venda.</p>
+                <h3 className="section-heading">Insumos comprados em pacote</h3>
+                <p className="hint">Some o frete de compra ao valor do pacote. Só o que foi usado entra no custo do pedido.</p>
+                {packageSupplies.map(({ id, label, hint }) => (
+                  <fieldset className="margin-panel supply-panel" key={id}>
+                    <legend>{label}</legend>
+                    <p className="hint">{hint}</p>
+                    <div className="supply-grid">
+                      <Field name={`${id}Price`} label="Valor do pacote com frete" unit="R$" values={settings} errors={errors} onChange={updateSettings} />
+                      <Field name={`${id}Size`} label="Unidades no pacote" unit="un." values={settings} errors={errors} onChange={updateSettings} />
+                      <Field name={`${id}Used`} label="Unidades usadas no pedido" unit="un." values={settings} errors={errors} onChange={updateSettings} />
+                    </div>
+                    {id === "stickers" && <div className="field-grid">
+                      <Field name="artworkPrice" label="Criação da arte dos adesivos" unit="R$" values={settings} errors={errors} onChange={updateSettings} />
+                      <Field name="artworkRun" label="Tiragem coberta pela arte" unit="un." values={settings} errors={errors} onChange={updateSettings} />
+                    </div>}
+                  </fieldset>
+                ))}
+                {(settings.hardware !== "0" || settings.packaging !== "0") && (
+                  <fieldset className="margin-panel">
+                    <legend>Valores salvos anteriormente</legend>
+                    <p className="hint">O valor antigo de argolas ou embalagem é substituído quando você informa os insumos correspondentes por pacote.</p>
+                    <div className="field-grid">
+                      <Field name="hardware" label="Valor anterior de argolas" unit="R$/peça" values={settings} errors={errors} onChange={updateSettings} />
+                      <Field name="packaging" label="Valor anterior de embalagem" unit="R$/peça" values={settings} errors={errors} onChange={updateSettings} />
+                    </div>
+                  </fieldset>
+                )}
               </div>
             </section>
           </div>
@@ -241,6 +268,14 @@ export default function Calculator() {
                   {quote.paint > 0 && <CostRow label="Tinta e acabamento" value={quote.paint} />}
                   {quote.hardware > 0 && <CostRow label="Argolas e acessórios" value={quote.hardware} />}
                   {quote.packaging > 0 && <CostRow label="Embalagem" value={quote.packaging} />}
+                  {quote.supplies.filter(({ used }) => used > 0).map(({ id, label, consumed, purchase, packages }) => (
+                    <CostRow key={id} label={label} value={consumed} note={`Compra de ${packages} pacote(s): ${formatMoney(purchase)}`} />
+                  ))}
+                  {quote.artwork > 0 && <CostRow label="Arte dos adesivos rateada" value={quote.artwork} note={`Criação da arte: ${formatMoney(quote.artworkPurchase)}`} />}
+                  {quote.supplies.some(({ used }) => used > 0) && <>
+                    <CostRow label="Insumos consumidos no pedido" value={quote.supplyCost} />
+                    <CostRow label="Desembolso para comprar do zero" value={quote.supplyPurchase} note="Inclui pacotes inteiros e arte, se informada." />
+                  </>}
                   {quote.extras > 0 && <CostRow label="Outros custos" value={quote.extras} />}
                   {quote.saleFees > 0 && <CostRow label="Taxas sobre a venda" value={quote.saleFees} />}
                   <CostRow label="Lucro estimado do pedido" value={quote.profit} />

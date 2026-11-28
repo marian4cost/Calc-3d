@@ -91,3 +91,23 @@ test("rateia o preço do lote e usa peso e tempo totais", () => {
   assert.equal(quote.unitPrice, 2);
   assert.ok(calculateQuote({ ...tenRealPart, mode: "batch", quantity: "0" }).errors.quantity);
 });
+
+test("distingue a compra de pacotes do consumo e substitui valores anteriores", () => {
+  const input = {
+    ...tenRealPart, mode: "batch", quantity: "10", hardware: "50", packaging: "50",
+    ringsPrice: "5", ringsSize: "10", ringsUsed: "10",
+    bagsPrice: "6", bagsSize: "10", bagsUsed: "1",
+    stickersPrice: "2,50", stickersSize: "10", stickersUsed: "1",
+  };
+  const shared = calculateQuote(input).quote;
+  assert.equal(shared.supplyCost, 5.85);
+  assert.equal(shared.supplyPurchase, 13.5);
+  assert.equal(shared.hardware + shared.packaging, 0);
+  const individual = calculateQuote({ ...input, bagsUsed: "10", stickersUsed: "10" }).quote;
+  assert.equal(individual.supplyCost, 13.5);
+  const overflow = calculateQuote({ ...input, stickersUsed: "11", artworkPrice: "20", artworkRun: "100" }).quote;
+  assert.equal(overflow.supplies.find(({ id }) => id === "stickers").purchase, 5);
+  assert.equal(overflow.artwork, 2.2);
+  assert.equal(overflow.supplyPurchase, 36);
+  assert.ok(calculateQuote({ ...input, ringsSize: "0" }).errors.ringsSize);
+});

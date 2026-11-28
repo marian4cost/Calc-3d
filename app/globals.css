@@ -407,3 +407,10 @@ h1, h2, h3, p, dl, dd { margin: 0; }
   .piece-grid > :first-child { grid-column: 1 / -1; }
   .field-grid, .margin-panel .field-grid, .method-grid { grid-template-columns: minmax(0, 1fr); }
 }
+
+.section-heading { margin-top: 22px; font-size: 1rem; }
+.supply-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; margin-top: 10px; }
+
+@media (max-width: 560px) {
+  .supply-grid { grid-template-columns: minmax(0, 1fr); }
+}
