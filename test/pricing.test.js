@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { calculateQuote, defaultPiece, defaultSettings, marginProfiles, migrateFailureRate } from "../lib/pricing.js";
+import { calculateQuote, defaultPiece, defaultSettings, marginProfiles, migrateFailureRate, readChannelCosts } from "../lib/pricing.js";
 
 const simulation = {
   ...defaultPiece,
@@ -144,4 +144,19 @@ test("inclui falha integral no custo esperado, horas ocupadas e lucro por hora",
   assert.equal(quote.intendedHourly.toFixed(2), "35.05");
   assert.equal(quote.price, 44.45);
   assert.ok(calculateQuote({ ...input, failureRate: "100" }).errors.failureRate);
+});
+
+test("separa comissão, tarifa fixa, frete e rateio mensal em cada canal", () => {
+  const input = {
+    ...tenRealPart, intendedPrice: "89", monthlyFixed: "90", monthlyOrders: "30",
+    "delivery-shipping": "8", "marketplace-fees": "10", "marketplace-fixedFee": "2",
+  };
+  const forChannel = (channel) => calculateQuote({ ...input, ...readChannelCosts(input, channel) }).quote;
+  assert.equal(forChannel("pickup").breakEven, 13);
+  assert.equal(forChannel("delivery").breakEven, 21);
+  const marketplace = forChannel("marketplace");
+  assert.equal(marketplace.monthlyShare, 3);
+  assert.equal(marketplace.breakEven, 16.67);
+  assert.equal(marketplace.intendedProfit.toFixed(2), "65.10");
+  assert.ok(calculateQuote({ ...input, monthlyOrders: "0" }).errors.monthlyOrders);
 });

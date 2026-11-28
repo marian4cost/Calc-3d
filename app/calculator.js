@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { calculateQuote, defaultPiece, defaultSettings, fieldRules, formatMoney, formatNumber, marginProfiles, migrateFailureRate, packageSupplies } from "../lib/pricing.js";
+import { calculateQuote, channelCosts, defaultPiece, defaultSettings, fieldRules, formatMoney, formatNumber, marginProfiles, migrateFailureRate, packageSupplies, readChannelCosts, salesChannels } from "../lib/pricing.js";
 
 const storageKey = "calc-3d:settings";
 
@@ -22,12 +22,12 @@ const extraFields = [
   ["laborRate", "Valor da hora de trabalho", "R$/h"],
   ["maintenance", "Reserva total para manutenção", "%"],
   ["failureRate", "Taxa de falha observada", "%"],
-  ["fees", "Taxas sobre a venda", "%"],
 ];
 
 const costTabs = [
   ["core", "Custos e margem"],
   ["extra", "Gastos extras"],
+  ["sale", "Canais de venda"],
 ];
 
 function Field({ name, label, unit, values, errors, onChange }) {
@@ -80,7 +80,8 @@ export default function Calculator() {
             .filter((key) => typeof saved[key] === "string" && saved[key].length <= 24)
             .map((key) => [key, saved[key]]),
         );
-        setSettings({ ...defaultSettings, failureRate: migrateFailureRate(saved.reprintReserve), ...valid });
+        const previousFees = typeof saved.fees === "string" && saved.fees.length <= 24 ? saved.fees : "0";
+        setSettings({ ...defaultSettings, failureRate: migrateFailureRate(saved.reprintReserve), "pickup-fees": previousFees, ...valid });
       }
     } catch {
       // The calculator can still run when local storage is unavailable.
@@ -97,7 +98,15 @@ export default function Calculator() {
     }
   }, [ready, settings]);
 
-  const { errors, quote } = calculateQuote({ ...piece, ...settings });
+  const channel = salesChannels.find(({ id }) => id === settings.channel) ?? salesChannels[0];
+  const channelValues = readChannelCosts(settings, channel.id);
+  const inputs = { ...piece, ...settings };
+  const { errors, quote } = calculateQuote({ ...inputs, ...channelValues });
+  const comparison = salesChannels.map(({ id, label }) => ({
+    id,
+    label,
+    result: id === channel.id ? quote : calculateQuote({ ...inputs, ...readChannelCosts(settings, id) }).quote,
+  }));
   const isBatch = piece.mode === "batch";
   const machineMinutes = quote ? Math.round(quote.machineHours * 60) : 0;
   const updatePiece = (name, value) => setPiece((previous) => ({ ...previous, [name]: value }));
@@ -107,6 +116,9 @@ export default function Calculator() {
     packageSupplies.some(({ id }) => ["Price", "Size", "Used"].some((suffix) => errors[id + suffix])) ||
     Boolean(errors.artworkPrice || errors.artworkRun || errors.hardware || errors.packaging);
   const hasCoreErrors = Boolean(errors.margin || errors.hourlyGoal || coreFields.some(([name]) => errors[name]));
+  const hasSaleErrors = Boolean(errors.monthlyFixed || errors.monthlyOrders || channelCosts.some(([name]) => errors[name]));
+  const tabErrors = { core: hasCoreErrors, extra: hasExtraErrors, sale: hasSaleErrors };
+  const updateChannelCost = (name, value) => updateSettings(`${channel.id}-${name}`, value);
 
   function selectProfile(id) {
     const selected = marginProfiles.find((option) => option.id === id);
@@ -118,9 +130,11 @@ export default function Calculator() {
   }
 
   function navigateCostTabs(event) {
-    const keys = { ArrowLeft: activeTab === "core" ? "extra" : "core", ArrowRight: activeTab === "core" ? "extra" : "core", Home: "core", End: "extra" };
-    const nextTab = keys[event.key];
-    if (!nextTab) return;
+    const index = costTabs.findIndex(([id]) => id === activeTab);
+    const last = costTabs.length - 1;
+    const keys = { ArrowLeft: index === 0 ? last : index - 1, ArrowRight: index === last ? 0 : index + 1, Home: 0, End: last };
+    if (!Object.hasOwn(keys, event.key)) return;
+    const [nextTab] = costTabs[keys[event.key]];
     event.preventDefault();
     setActiveTab(nextTab);
     event.currentTarget.querySelector(`#cost-tab-${nextTab}`).focus();
@@ -176,7 +190,7 @@ export default function Calculator() {
               <div className="cost-tabs" role="tablist" aria-label="Configuração de custos" onKeyDown={navigateCostTabs}>
                 {costTabs.map(([id, label]) => (
                   <button type="button" key={id} id={`cost-tab-${id}`} role="tab" aria-selected={activeTab === id} aria-controls={`cost-panel-${id}`} tabIndex={activeTab === id ? 0 : -1} onClick={() => setActiveTab(id)}>
-                    {label}{(id === "extra" ? hasExtraErrors : hasCoreErrors) && <small className="error"> · Revisar</small>}
+                    {label}{tabErrors[id] && <small className="error"> · Revisar</small>}
                   </button>
                 ))}
               </div>
@@ -250,12 +264,36 @@ export default function Calculator() {
                   </fieldset>
                 )}
               </div>
+              <div id="cost-panel-sale" role="tabpanel" aria-labelledby="cost-tab-sale" hidden={activeTab !== "sale"}>
+                <div className="field">
+                  <label htmlFor="sales-channel">Canal do orçamento</label>
+                  <div className="select-wrap">
+                    <select id="sales-channel" value={channel.id} onChange={(event) => updateSettings("channel", event.target.value)}>
+                      {salesChannels.map(({ id, label }) => <option key={id} value={id}>{label}</option>)}
+                    </select>
+                  </div>
+                </div>
+                <div className="field-grid">
+                  {channelCosts.map(([name, label, unit]) => (
+                    <Field key={name} name={name} label={label} unit={unit} values={channelValues} errors={errors} onChange={updateChannelCost} />
+                  ))}
+                </div>
+                <fieldset className="margin-panel">
+                  <legend>Rateio mensal em todos os canais</legend>
+                  <div className="field-grid">
+                    <Field name="monthlyFixed" label="Custos mensais, como o DAS" unit="R$/mês" values={settings} errors={errors} onChange={updateSettings} />
+                    <Field name="monthlyOrders" label="Pedidos previstos por mês" unit="ped./mês" values={settings} errors={errors} onChange={updateSettings} />
+                  </div>
+                  <p className="hint">Some os custos fixos aplicáveis e informe o total de pedidos esperado nos três canais.</p>
+                </fieldset>
+              </div>
             </section>
           </div>
 
           <section className="panel result" aria-labelledby="result-title">
             <div className="price-area">
               <h2 id="result-title">{isBatch ? "Preço do lote para atingir as metas" : "Preço da peça para atingir as metas"}</h2>
+              <p className="channel-current">Canal: {channel.label}</p>
               <output className="price" aria-live="polite">{quote ? formatMoney(quote.price) : "—"}</output>
               {quote && isBatch && <p>Cerca de {formatMoney(quote.unitPrice)} por unidade · {quote.quantity} unidades</p>}
               <p>{quote ? `Custo estimado de ${formatMoney(quote.cost)} ${isBatch ? "por lote" : "por peça"}` : "Revise os campos destacados para calcular o preço."}</p>
@@ -294,6 +332,9 @@ export default function Calculator() {
                     <CostRow label="Desembolso para comprar do zero" value={quote.supplyPurchase} note="Inclui pacotes inteiros e arte, se informada." />
                   </>}
                   {quote.extras > 0 && <CostRow label="Outros custos" value={quote.extras} />}
+                  {quote.fixedFee > 0 && <CostRow label="Tarifa fixa do canal" value={quote.fixedFee} />}
+                  {quote.shipping > 0 && <CostRow label="Frete pago por você" value={quote.shipping} />}
+                  {quote.monthlyShare > 0 && <CostRow label="Custos mensais rateados" value={quote.monthlyShare} />}
                   {quote.saleFees > 0 && <CostRow label="Taxas sobre a venda" value={quote.saleFees} />}
                   <CostRow label="Lucro do pedido no preço das metas" value={quote.profit} />
                 </dl>
@@ -301,6 +342,22 @@ export default function Calculator() {
             </div>
           </section>
         </div>
+
+        <section className="panel comparison" aria-labelledby="comparison-title">
+          <h2 id="comparison-title">Comparar canais de venda</h2>
+          <div className="comparison-grid">
+            {comparison.map(({ id, label, result }) => (
+              <article className="channel-card" key={id}>
+                <h3>{label}</h3>
+                {result ? <dl>
+                  <CostRow label="Ponto de equilíbrio" value={result.breakEven} />
+                  <CostRow label="Preço para as metas" value={result.price} />
+                  {result.intendedPrice !== null && <CostRow label="Lucro no preço pretendido" value={result.intendedProfit} />}
+                </dl> : <p className="hint">Revise os dados e as taxas deste canal.</p>}
+              </article>
+            ))}
+          </div>
+        </section>
 
         <section className="method" id="metodo" aria-labelledby="method-title">
           <h2 id="method-title">Como calculamos</h2>

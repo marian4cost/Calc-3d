@@ -416,3 +416,13 @@ h1, h2, h3, p, dl, dd { margin: 0; }
 }
 
 .intended-result { border-bottom: 1px solid var(--line); }
+
+.price-area .channel-current { margin-top: 5px; }
+.comparison { margin-top: 22px; }
+.comparison-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; margin-top: 16px; }
+.channel-card { min-width: 0; padding: 14px; border: 1px solid var(--line); border-radius: 10px; }
+.channel-card h3 { font-size: 1rem; }
+
+@media (max-width: 820px) {
+  .comparison-grid { grid-template-columns: minmax(0, 1fr); }
+}
