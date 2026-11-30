@@ -427,6 +427,7 @@ h1, h2, h3, p, dl, dd { margin: 0; }
 }
 
 .intended-result { border-bottom: 1px solid var(--line); }
+.purchase-result { border-top: 1px solid var(--line); }
 
 .price-area .channel-current { margin-top: 5px; }
 .comparison { margin-top: 22px; }

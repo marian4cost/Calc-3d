@@ -25,7 +25,9 @@ No modo **Por lote**, informe a quantidade e os totais de peso e tempo do fatiad
 | Custo e horas de impressão esperados | valor previsto ÷ (1 − taxa de falha com perda integral) |
 | Trabalho manual | (minutos por pedido + teste de encaixe + quantidade × minutos por unidade) ÷ 60 × valor da hora |
 | Insumo de pacote consumido | valor do pacote com frete ÷ tamanho do pacote × unidades usadas |
-| Desembolso de compra | pacotes inteiros necessários × valor do pacote; some a arte dos adesivos, se informada |
+| Filamento pelo carretel | (preço + frete de compra) ÷ peso líquido × peso consumido |
+| Rateio de ferramentas e armazenamento | valor de compra com frete ÷ pedidos previstos para recuperar a compra |
+| Desembolso de compra | carretéis e pacotes inteiros necessários + arte + ferramentas e armazenamento informados |
 | Arte de adesivos consumida | valor da arte ÷ tiragem × adesivos usados |
 | Rateio mensal | despesas mensais ÷ pedidos mensais previstos em todos os canais |
 | Custo fixo do pedido | impressão esperada + mão de obra + insumos consumidos + demais gastos + tarifa fixa + frete pago pelo vendedor + rateio mensal |
@@ -36,6 +38,8 @@ No modo **Por lote**, informe a quantidade e os totais de peso e tempo do fatiad
 As metas iniciais são 25% de margem sobre a venda e R$ 15 de lucro por hora de máquina ocupada. A taxa de venda, a tarifa fixa e o frete são editáveis para retirada, entrega e marketplace. Use as taxas efetivas do seu canal. Os valores de compra dos pacotes são exibidos para ajudar a planejar o caixa e só a parte consumida entra no custo do pedido.
 
 O filamento é calculado com o peso total incluindo suportes e purga. A energia usa a potência média e a tarifa em R$/kWh. A recuperação da impressora divide o valor da máquina pelo prazo de retorno em meses multiplicado pelas horas vendidas por mês. A manutenção é um percentual desse rateio.
+
+Na aba **Compras e ferramentas**, o modo por carretel usa o peso líquido sem a bobina para calcular o preço por quilo. Distribua o frete compartilhado entre os itens uma única vez. Em **Gastos extras**, informe elos quando forem comprados separadamente e a fração de folha de lixa usada no pedido. Se esses valores já estiverem em outros custos ou se o rateio de ferramentas já estiver nos custos mensais, ajuste os campos para evitar duplicidade.
 
 ## Referências
 

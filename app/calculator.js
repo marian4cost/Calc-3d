@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 import {
-  applyProductTemplate, calculateQuote, channelCosts, defaultPiece, defaultSettings, fieldRules, formatMoney,
+  applyProductTemplate, calculateQuote, channelCosts, defaultPiece, defaultSettings, durablePurchases, fieldRules, formatMoney,
   formatNumber, migrateFailureRate, packageSupplies, productTemplates, readChannelCosts, resolveSupplyCounts, salesChannels,
 } from "../lib/pricing.js";
 
@@ -40,7 +40,14 @@ const extraFields = [
 const costTabs = [
   ["core", "Custos e margem"],
   ["extra", "Gastos extras"],
+  ["buy", "Compras e ferramentas"],
   ["sale", "Canais de venda"],
+];
+
+const spoolFields = [
+  ["spoolPrice", "Preço do carretel", "R$"],
+  ["spoolShipping", "Frete de compra por carretel", "R$"],
+  ["spoolNetGrams", "Peso líquido de filamento", "g"],
 ];
 
 function Field({ name, label, unit, values, errors, onChange }) {
@@ -121,6 +128,7 @@ export default function Calculator() {
     result: id === channel.id ? quote : calculateQuote({ ...inputs, ...readChannelCosts(settings, id) }).quote,
   }));
   const isBatch = piece.mode === "batch";
+  const useSpool = settings.filamentPricing === "spool";
   const machineMinutes = quote ? Math.round(quote.machineHours * 60) : 0;
   const updatePiece = (name, value) => setPiece((previous) => ({ ...previous, [name]: value }));
   const updateSettings = (name, value) => setSettings((previous) => ({ ...previous, [name]: value }));
@@ -130,7 +138,9 @@ export default function Calculator() {
     Boolean(errors.artworkPrice || errors.artworkRun || errors.hardware || errors.packaging);
   const hasCoreErrors = Boolean(errors.margin || errors.hourlyGoal || coreFields.some(([name]) => errors[name]));
   const hasSaleErrors = Boolean(errors.monthlyFixed || errors.monthlyOrders || channelCosts.some(([name]) => errors[name]));
-  const tabErrors = { core: hasCoreErrors, extra: hasExtraErrors, sale: hasSaleErrors };
+  const hasPurchaseErrors = spoolFields.some(([name]) => errors[name]) ||
+    durablePurchases.some(({ id }) => errors[`${id}Price`] || errors[`${id}Orders`]);
+  const tabErrors = { core: hasCoreErrors, extra: hasExtraErrors, buy: hasPurchaseErrors, sale: hasSaleErrors };
   const updateChannelCost = (name, value) => updateSettings(`${channel.id}-${name}`, value);
 
   function loadTemplate() {
@@ -229,10 +239,11 @@ export default function Calculator() {
               <div id="cost-panel-core" role="tabpanel" aria-labelledby="cost-tab-core" hidden={activeTab !== "core"}>
                 <p className="hint">Os valores iniciais são ilustrativos. Ajuste-os para sua produção.</p>
                 <div className="field-grid">
-                  {coreFields.map(([name, label, unit]) => (
+                  {coreFields.filter(([name]) => !useSpool || name !== "filamentPrice").map(([name, label, unit]) => (
                     <Field key={name} name={name} label={label} unit={unit} values={settings} errors={errors} onChange={updateSettings} />
                   ))}
                 </div>
+                {useSpool && <p className="hint">O valor do filamento vem dos dados do carretel em Compras e ferramentas.</p>}
                 <fieldset className="margin-panel">
                   <legend>Metas de venda</legend>
                   <div className="field-grid">
@@ -251,15 +262,15 @@ export default function Calculator() {
                 </div>
                 <p className="hint">A taxa de falha considera a perda integral de cada tentativa. Considere o percentual observado de tentativas que precisam ser refeitas.</p>
                 <h3 className="section-heading">Insumos comprados em pacote</h3>
-                <p className="hint">Some o frete de compra ao valor do pacote. Só o que foi usado entra no custo do pedido.</p>
-                {packageSupplies.map(({ id, label, hint }) => (
+                <p className="hint">Some ao pacote apenas a parte dele no frete compartilhado. Lance cada insumo uma vez, inclusive lixas e elos.</p>
+                {packageSupplies.map(({ id, label, hint, fractional }) => (
                   <fieldset className="margin-panel supply-panel" key={id}>
                     <legend>{label}</legend>
                     <p className="hint">{hint}</p>
                     <div className="supply-grid">
                       <Field name={`${id}Price`} label="Valor do pacote com frete" unit="R$" values={settings} errors={errors} onChange={updateSettings} />
-                      <Field name={`${id}Size`} label="Unidades no pacote" unit="un." values={settings} errors={errors} onChange={updateSettings} />
-                      <Field name={`${id}Used`} label="Unidades usadas no pedido" unit="un." values={supplyValues} errors={errors} onChange={updateSettings} />
+                      <Field name={`${id}Size`} label={fractional ? "Folhas no pacote" : "Unidades no pacote"} unit={fractional ? "folhas" : "un."} values={settings} errors={errors} onChange={updateSettings} />
+                      <Field name={`${id}Used`} label={fractional ? "Folhas usadas no pedido" : "Unidades usadas no pedido"} unit={fractional ? "folhas" : "un."} values={supplyValues} errors={errors} onChange={updateSettings} />
                     </div>
                     {id === "stickers" && <div className="field-grid">
                       <Field name="artworkPrice" label="Criação da arte dos adesivos" unit="R$" values={settings} errors={errors} onChange={updateSettings} />
@@ -277,6 +288,37 @@ export default function Calculator() {
                     </div>
                   </fieldset>
                 )}
+              </div>
+              <div id="cost-panel-buy" role="tabpanel" aria-labelledby="cost-tab-buy" hidden={activeTab !== "buy"}>
+                <div className="field">
+                  <label htmlFor="filament-pricing">Como informar o preço do filamento</label>
+                  <div className="select-wrap">
+                    <select id="filament-pricing" value={useSpool ? "spool" : "kg"} onChange={(event) => updateSettings("filamentPricing", event.target.value)}>
+                      <option value="kg">Preço por quilo</option>
+                      <option value="spool">Preço e peso líquido do carretel</option>
+                    </select>
+                  </div>
+                </div>
+                {useSpool && <>
+                  <div className="field-grid">
+                    {spoolFields.map(([name, label, unit]) => (
+                      <Field key={name} name={name} label={label} unit={unit} values={settings} errors={errors} onChange={updateSettings} />
+                    ))}
+                  </div>
+                  <p className="hint">Use o peso sem a bobina e o preço do seu meio de pagamento. Rateie o frete compartilhado entre os itens comprados.</p>
+                </>}
+                <h3 className="section-heading">Ferramentas e armazenamento usados no pedido</h3>
+                <p className="hint">Informe o valor pago com frete e em quantos pedidos espera recuperar a compra. Cada orçamento inclui uma parcela. Deixe em zero os itens que não usa no pedido.</p>
+                {durablePurchases.map(({ id, label, hint }) => (
+                  <fieldset className="margin-panel" key={id}>
+                    <legend>{label}</legend>
+                    {hint && <p className="hint">{hint}</p>}
+                    <div className="field-grid">
+                      <Field name={`${id}Price`} label="Valor de compra com frete" unit="R$" values={settings} errors={errors} onChange={updateSettings} />
+                      <Field name={`${id}Orders`} label="Pedidos para recuperar a compra" unit="ped." values={settings} errors={errors} onChange={updateSettings} />
+                    </div>
+                  </fieldset>
+                ))}
               </div>
               <div id="cost-panel-sale" role="tabpanel" aria-labelledby="cost-tab-sale" hidden={activeTab !== "sale"}>
                 <div className="field">
@@ -328,7 +370,7 @@ export default function Calculator() {
               <h3>Detalhamento</h3>
               {quote ? (
                 <dl>
-                  <CostRow label="Filamento" value={quote.filament} />
+                  <CostRow label="Filamento" value={quote.filament} note={useSpool ? `${formatMoney(quote.filamentPriceKg)} por kg com frete` : undefined} />
                   <CostRow label="Energia" value={quote.energy} note={`${formatNumber(quote.consumption)} kWh estimados`} />
                   <CostRow label="Recuperação da impressora" value={quote.printer} note={`${formatMoney(quote.printerHourly)} por hora de impressão`} />
                   {quote.maintenance > 0 && <CostRow label="Reserva para manutenção" value={quote.maintenance} />}
@@ -342,10 +384,8 @@ export default function Calculator() {
                     <CostRow key={id} label={label} value={consumed} note={`Compra de ${packages} pacote(s): ${formatMoney(purchase)}`} />
                   ))}
                   {quote.artwork > 0 && <CostRow label="Arte dos adesivos rateada" value={quote.artwork} note={`Criação da arte: ${formatMoney(quote.artworkPurchase)}`} />}
-                  {quote.supplies.some(({ used }) => used > 0) && <>
-                    <CostRow label="Insumos consumidos no pedido" value={quote.supplyCost} />
-                    <CostRow label="Desembolso para comprar do zero" value={quote.supplyPurchase} note="Inclui pacotes inteiros e arte, se informada." />
-                  </>}
+                  {quote.supplies.some(({ used }) => used > 0) && <CostRow label="Insumos consumidos no pedido" value={quote.supplyCost} />}
+                  {quote.tools.map(({ id, label, share }) => <CostRow key={id} label={`Rateio de ${label.toLowerCase()}`} value={share} />)}
                   {quote.extras > 0 && <CostRow label="Outros custos" value={quote.extras} />}
                   {quote.fixedFee > 0 && <CostRow label="Tarifa fixa do canal" value={quote.fixedFee} />}
                   {quote.shipping > 0 && <CostRow label="Frete pago por você" value={quote.shipping} />}
@@ -355,6 +395,18 @@ export default function Calculator() {
                 </dl>
               ) : <p className="hint">A composição do preço aparece assim que os dados estiverem válidos.</p>}
             </div>
+            {quote && quote.purchaseTotal > 0 && (
+              <div className="breakdown purchase-result" aria-labelledby="purchase-title">
+                <h3 id="purchase-title">Desembolso se comprar do zero</h3>
+                <p className="hint">Valor dos itens informados, sem descontar o estoque e as ferramentas que você já tem.</p>
+                <dl>
+                  {useSpool && <CostRow label="Carretéis inteiros" value={quote.filamentPurchase} note={`${quote.spools} para cobrir o consumo estimado`} />}
+                  {quote.supplyPurchase > 0 && <CostRow label="Pacotes inteiros e arte" value={quote.supplyPurchase} />}
+                  {quote.tools.map(({ id, label, purchase }) => <CostRow key={id} label={label} value={purchase} />)}
+                  <CostRow label="Total das compras informadas" value={quote.purchaseTotal} />
+                </dl>
+              </div>
+            )}
           </section>
         </div>
 

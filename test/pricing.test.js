@@ -160,7 +160,7 @@ test("aplica modelos editáveis e acompanha a quantidade dos insumos por unidade
   const piece = { ...defaultPiece, mode: "batch", quantity: "10" };
   const [keychain, identifier, favor] = productTemplates;
   const keychainSettings = applyProductTemplate(defaultSettings, keychain);
-  assert.deepEqual(resolveSupplyCounts(keychainSettings, piece), { ringsUsed: "10", bagsUsed: "1", stickersUsed: "1" });
+  assert.deepEqual(resolveSupplyCounts(keychainSettings, piece), { ringsUsed: "10", bagsUsed: "1", stickersUsed: "1", linksUsed: "0", sandpaperUsed: "0" });
   assert.equal(calculateQuote({ ...piece, ...keychainSettings, ...resolveSupplyCounts(keychainSettings, piece) }).quote.supplyCost, 5.85);
   assert.equal(resolveSupplyCounts(keychainSettings, { ...piece, quantity: "15" }).ringsUsed, "15");
   assert.equal(resolveSupplyCounts({ ...keychainSettings, ringsUsed: "7" }, piece).ringsUsed, "7");
@@ -171,4 +171,52 @@ test("aplica modelos editáveis e acompanha a quantidade dos insumos por unidade
   const favorSettings = applyProductTemplate({ ...identifierSettings, marker: "0,50" }, favor);
   assert.equal(resolveSupplyCounts(favorSettings, piece).bagsUsed, "10");
   assert.equal(calculateQuote({ ...piece, ...favorSettings, ...resolveSupplyCounts(favorSettings, piece) }).quote.marker, 5);
+});
+
+test("usa peso líquido e frete do carretel apenas quando o modo está ativo", () => {
+  const input = {
+    ...tenRealPart, filamentPricing: "spool", filamentPrice: "inválido",
+    spoolPrice: "72", spoolShipping: "8", spoolNetGrams: "800",
+    grams: "800", failureRate: "10",
+  };
+  const { quote } = calculateQuote(input);
+  assert.equal(quote.filamentPriceKg, 100);
+  assert.equal(quote.filament, 80);
+  assert.equal(quote.spools, 2);
+  assert.equal(quote.filamentPurchase, 160);
+  assert.equal(quote.purchaseTotal, 160);
+  assert.ok(calculateQuote({ ...input, spoolNetGrams: "" }).errors.spoolNetGrams);
+  assert.equal(calculateQuote({ ...tenRealPart, spoolShipping: "inválido" }).quote.filament, 10);
+});
+
+test("cobra uma fração de lixa, elo avulso e um rateio de ferramenta por pedido", () => {
+  const input = {
+    ...tenRealPart, mode: "batch", quantity: "10",
+    sandpaperPrice: "24,99", sandpaperSize: "10", sandpaperUsed: "0,5",
+    linksPrice: "10", linksSize: "100", linksUsed: "10",
+    pliersPrice: "20", pliersOrders: "40", storagePrice: "42", storageOrders: "30",
+  };
+  const { quote } = calculateQuote(input);
+  assert.equal(quote.supplyCost.toFixed(4), "2.2495");
+  assert.equal(quote.supplyPurchase.toFixed(2), "34.99");
+  assert.equal(quote.tools.find(({ id }) => id === "pliers").share, 0.5);
+  assert.equal(quote.cost.toFixed(2), "14.15");
+  assert.equal(quote.purchaseTotal.toFixed(2), "96.99");
+  assert.ok(calculateQuote({ ...input, pliersOrders: "0" }).errors.pliersOrders);
+  assert.ok(calculateQuote({ ...input, linksUsed: "0,5" }).errors.linksUsed);
+});
+
+test("reproduz o custo de embalagem e o desembolso do comparativo", () => {
+  const input = {
+    ...tenRealPart, mode: "batch", quantity: "10", filamentPricing: "spool",
+    spoolPrice: "76,60", spoolNetGrams: "1000",
+    ringsPrice: "22,47", ringsSize: "100", ringsUsed: "10",
+    bagsPrice: "43,98", bagsSize: "50", bagsUsed: "1",
+    stickersPrice: "25", stickersSize: "100", stickersUsed: "1",
+    pliersPrice: "19,68", pliersOrders: "100",
+  };
+  const quote = calculateQuote(input).quote;
+  assert.equal(quote.supplyCost.toFixed(2), "3.38");
+  assert.equal(quote.purchaseTotal.toFixed(2), "187.73");
+  assert.equal(calculateQuote({ ...input, bagsUsed: "10", stickersUsed: "10" }).quote.supplyCost.toFixed(2), "13.54");
 });
