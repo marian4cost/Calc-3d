@@ -25,21 +25,26 @@ const coreFields = [
   ["monthlyHours", "Horas de produção vendidas", "h/mês"],
 ];
 
-const extraFields = [
-  ["paint", "Tinta e materiais de acabamento", "R$/peça"],
-  ["marker", "Canetinha incluída no kit", "R$/peça"],
-  ["extras", "Outros custos por peça", "R$"],
-  ["orderLaborMinutes", "Trabalho uma vez por pedido", "min"],
+const laborFields = [
+  ["orderLaborMinutes", "Modelagem e trabalho por pedido", "min"],
   ["fitTestMinutes", "Teste de encaixe por pedido", "min"],
-  ["laborMinutes", "Trabalho por unidade", "min/un."],
+  ["laborMinutes", "Montagem e trabalho por unidade", "min/un."],
   ["laborRate", "Valor da hora de trabalho", "R$/h"],
+];
+
+const maintenanceFields = [
   ["maintenance", "Reserva total para manutenção", "%"],
   ["failureRate", "Taxa de falha observada", "%"],
 ];
 
+const finishingFields = [
+  ["paint", "Tinta e materiais de acabamento", "R$/peça"],
+  ["marker", "Canetinha incluída no kit", "R$/peça"],
+  ["extras", "Outros custos por peça", "R$"],
+];
+
 const costTabs = [
   ["core", "Custos e margem"],
-  ["extra", "Gastos extras"],
   ["buy", "Compras e ferramentas"],
   ["sale", "Canais de venda"],
 ];
@@ -133,14 +138,14 @@ export default function Calculator() {
   const updatePiece = (name, value) => setPiece((previous) => ({ ...previous, [name]: value }));
   const updateSettings = (name, value) => setSettings((previous) => ({ ...previous, [name]: value }));
   const template = productTemplates.find(({ id }) => id === templateId);
-  const hasExtraErrors = extraFields.some(([name]) => errors[name]) ||
+  const hasExtraErrors = [...laborFields, ...maintenanceFields, ...finishingFields].some(([name]) => errors[name]) ||
     packageSupplies.some(({ id }) => ["Price", "Size", "Used"].some((suffix) => errors[id + suffix])) ||
     Boolean(errors.artworkPrice || errors.artworkRun || errors.hardware || errors.packaging);
   const hasCoreErrors = Boolean(errors.margin || errors.hourlyGoal || coreFields.some(([name]) => errors[name]));
   const hasSaleErrors = Boolean(errors.monthlyFixed || errors.monthlyOrders || channelCosts.some(([name]) => errors[name]));
   const hasPurchaseErrors = spoolFields.some(([name]) => errors[name]) ||
     durablePurchases.some(({ id }) => errors[`${id}Price`] || errors[`${id}Orders`]);
-  const tabErrors = { core: hasCoreErrors, extra: hasExtraErrors, buy: hasPurchaseErrors, sale: hasSaleErrors };
+  const tabErrors = { core: hasCoreErrors, buy: hasPurchaseErrors, sale: hasSaleErrors };
   const updateChannelCost = (name, value) => updateSettings(`${channel.id}-${name}`, value);
 
   function loadTemplate() {
@@ -177,8 +182,14 @@ export default function Calculator() {
 
         <div className="workspace">
           <div className="inputs">
-            <section className="panel" aria-labelledby="piece-title">
-              <h2 id="piece-title">Dados do pedido</h2>
+            <section className="panel order-panel" aria-labelledby="piece-title">
+              <div className="panel-heading">
+                <h2 id="piece-title">Dados do pedido</h2>
+                <div className="order-links">
+                  <a className="expense-link" href="#gastos-extras">Gastos extras</a>
+                  <a href="#configuracao-de-custos">Configuração de custos</a>
+                </div>
+              </div>
               <div className="field-grid">
                 <div className="field">
                   <label htmlFor="quote-mode">Modo do orçamento</label>
@@ -219,7 +230,62 @@ export default function Calculator() {
               </fieldset>
             </section>
 
-            <section className="panel" aria-labelledby="settings-title">
+            <section className="panel expenses-panel" id="gastos-extras" aria-labelledby="extras-title">
+              <div className="panel-heading">
+                <h2 id="extras-title">Gastos extras</h2>
+                {hasExtraErrors && <span className="error">Revise os campos destacados</span>}
+              </div>
+              <a className="expense-link" href="#insumos">Ir para bolsas, adesivos e argolas</a>
+              <h3 className="section-heading">Mão de obra e modelagem</h3>
+              <p className="hint">Conte conversa, arte e aprovação uma vez por pedido. Para cada unidade, conte montagem, embalagem e personalização.</p>
+              <div className="field-grid">
+                {laborFields.map(([name, label, unit]) => (
+                  <Field key={name} name={name} label={label} unit={unit} values={settings} errors={errors} onChange={updateSettings} />
+                ))}
+              </div>
+              <h3 className="section-heading">Manutenção da impressora e falhas</h3>
+              <div className="field-grid">
+                {maintenanceFields.map(([name, label, unit]) => (
+                  <Field key={name} name={name} label={label} unit={unit} values={settings} errors={errors} onChange={updateSettings} />
+                ))}
+              </div>
+              <p className="hint">A taxa de falha considera a perda integral das tentativas que precisam ser refeitas.</p>
+              <h3 className="section-heading" id="insumos">Embalagem, argolas e outros insumos</h3>
+              <p className="hint">Some ao pacote apenas a parte dele no frete compartilhado. Lance cada insumo uma vez, inclusive lixas e elos.</p>
+              {packageSupplies.map(({ id, label, hint, fractional }) => (
+                <fieldset className="margin-panel supply-panel" key={id}>
+                  <legend>{label}</legend>
+                  <p className="hint">{hint}</p>
+                  <div className="supply-grid">
+                    <Field name={`${id}Price`} label="Valor do pacote com frete" unit="R$" values={settings} errors={errors} onChange={updateSettings} />
+                    <Field name={`${id}Size`} label={fractional ? "Folhas no pacote" : "Unidades no pacote"} unit={fractional ? "folhas" : "un."} values={settings} errors={errors} onChange={updateSettings} />
+                    <Field name={`${id}Used`} label={fractional ? "Folhas usadas no pedido" : "Unidades usadas no pedido"} unit={fractional ? "folhas" : "un."} values={supplyValues} errors={errors} onChange={updateSettings} />
+                  </div>
+                  {id === "stickers" && <div className="field-grid">
+                    <Field name="artworkPrice" label="Criação da arte dos adesivos" unit="R$" values={settings} errors={errors} onChange={updateSettings} />
+                    <Field name="artworkRun" label="Tiragem coberta pela arte" unit="un." values={settings} errors={errors} onChange={updateSettings} />
+                  </div>}
+                </fieldset>
+              ))}
+              {(settings.hardware !== "0" || settings.packaging !== "0") && (
+                <fieldset className="margin-panel">
+                  <legend>Valores salvos anteriormente</legend>
+                  <p className="hint">O valor antigo de argolas ou embalagem é substituído quando você informa os insumos correspondentes por pacote.</p>
+                  <div className="field-grid">
+                    <Field name="hardware" label="Valor anterior de argolas" unit="R$/peça" values={settings} errors={errors} onChange={updateSettings} />
+                    <Field name="packaging" label="Valor anterior de embalagem" unit="R$/peça" values={settings} errors={errors} onChange={updateSettings} />
+                  </div>
+                </fieldset>
+              )}
+              <h3 className="section-heading">Acabamento e outros custos</h3>
+              <div className="field-grid">
+                {finishingFields.map(([name, label, unit]) => (
+                  <Field key={name} name={name} label={label} unit={unit} values={settings} errors={errors} onChange={updateSettings} />
+                ))}
+              </div>
+            </section>
+
+            <section className="panel" id="configuracao-de-custos" aria-labelledby="settings-title">
               <div className="panel-heading">
                 <h2 id="settings-title">Configuração de custos</h2>
                 <button type="button" className="text-button" onClick={() => {
@@ -252,42 +318,6 @@ export default function Calculator() {
                   </div>
                   <p className="hint">O preço de referência atende às duas metas ao mesmo tempo.</p>
                 </fieldset>
-              </div>
-              <div id="cost-panel-extra" role="tabpanel" aria-labelledby="cost-tab-extra" hidden={activeTab !== "extra"}>
-                <p className="hint">Em trabalho por pedido, conte conversa, arte e aprovação. Em trabalho por unidade, conte troca de nomes, montagem e embalagem. Informe os demais custos pelos valores indicados em cada campo.</p>
-                <div className="field-grid">
-                  {extraFields.map(([name, label, unit]) => (
-                    <Field key={name} name={name} label={label} unit={unit} values={settings} errors={errors} onChange={updateSettings} />
-                  ))}
-                </div>
-                <p className="hint">A taxa de falha considera a perda integral de cada tentativa. Considere o percentual observado de tentativas que precisam ser refeitas.</p>
-                <h3 className="section-heading">Insumos comprados em pacote</h3>
-                <p className="hint">Some ao pacote apenas a parte dele no frete compartilhado. Lance cada insumo uma vez, inclusive lixas e elos.</p>
-                {packageSupplies.map(({ id, label, hint, fractional }) => (
-                  <fieldset className="margin-panel supply-panel" key={id}>
-                    <legend>{label}</legend>
-                    <p className="hint">{hint}</p>
-                    <div className="supply-grid">
-                      <Field name={`${id}Price`} label="Valor do pacote com frete" unit="R$" values={settings} errors={errors} onChange={updateSettings} />
-                      <Field name={`${id}Size`} label={fractional ? "Folhas no pacote" : "Unidades no pacote"} unit={fractional ? "folhas" : "un."} values={settings} errors={errors} onChange={updateSettings} />
-                      <Field name={`${id}Used`} label={fractional ? "Folhas usadas no pedido" : "Unidades usadas no pedido"} unit={fractional ? "folhas" : "un."} values={supplyValues} errors={errors} onChange={updateSettings} />
-                    </div>
-                    {id === "stickers" && <div className="field-grid">
-                      <Field name="artworkPrice" label="Criação da arte dos adesivos" unit="R$" values={settings} errors={errors} onChange={updateSettings} />
-                      <Field name="artworkRun" label="Tiragem coberta pela arte" unit="un." values={settings} errors={errors} onChange={updateSettings} />
-                    </div>}
-                  </fieldset>
-                ))}
-                {(settings.hardware !== "0" || settings.packaging !== "0") && (
-                  <fieldset className="margin-panel">
-                    <legend>Valores salvos anteriormente</legend>
-                    <p className="hint">O valor antigo de argolas ou embalagem é substituído quando você informa os insumos correspondentes por pacote.</p>
-                    <div className="field-grid">
-                      <Field name="hardware" label="Valor anterior de argolas" unit="R$/peça" values={settings} errors={errors} onChange={updateSettings} />
-                      <Field name="packaging" label="Valor anterior de embalagem" unit="R$/peça" values={settings} errors={errors} onChange={updateSettings} />
-                    </div>
-                  </fieldset>
-                )}
               </div>
               <div id="cost-panel-buy" role="tabpanel" aria-labelledby="cost-tab-buy" hidden={activeTab !== "buy"}>
                 <div className="field">
